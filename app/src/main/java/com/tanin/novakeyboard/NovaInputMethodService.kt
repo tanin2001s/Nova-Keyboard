@@ -262,27 +262,23 @@ class NovaInputMethodService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val modeStatus = TextView(this).apply {
-            text = modeNames[mode]
-            textSize = 11f
-            gravity = Gravity.CENTER_VERTICAL
-            setTextColor(palette.accent)
-            setPadding(dp(7), 0, dp(4), 0)
-        }
-        toolbar.addView(modeStatus, LinearLayout.LayoutParams(0, keyDp(38), 1f))
-        toolbar.addView(toolbarIcon(R.drawable.ic_clipboard, "Clipboard") {
-            clipboardVisible = !clipboardVisible
-            emojiVisible = false
-            moreVisible = false
-            setInputView(buildKeyboard())
-        })
-        toolbar.addView(toolbarIcon(R.drawable.ic_mic, "Voice typing") { startVoiceInput() })
-        toolbar.addView(toolbarIcon(R.drawable.ic_more, "More tools and settings") {
+        toolbar.addView(toolbarGlyph("▦", "More tools") {
             moreVisible = !moreVisible
             clipboardVisible = false
             emojiVisible = false
             setInputView(buildKeyboard())
         })
+        toolbar.addView(toolbarGlyph("⚙", "Settings") {
+            startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        toolbar.addView(toolbarGlyph("文A", "Live Translate") { openExternalTextTool(true) })
+        toolbar.addView(toolbarGlyph("▤", "Clipboard") {
+            clipboardVisible = !clipboardVisible
+            emojiVisible = false
+            moreVisible = false
+            setInputView(buildKeyboard())
+        })
+        toolbar.addView(toolbarGlyph("🎙", "Voice typing") { startVoiceInput() })
         root.addView(toolbar)
 
         if (moreVisible) {
@@ -298,7 +294,7 @@ class NovaInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         root.addView(suggestionRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(24)
+            LinearLayout.LayoutParams.MATCH_PARENT, 0
         ))
         refreshSuggestionRow()
 
@@ -330,6 +326,27 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun symbolsPageIsActive() = symbolsPage != 0
+
+    private fun toolbarGlyph(glyph: String, description: String, action: () -> Unit): View {
+        return TextView(this).apply {
+            text = glyph
+            contentDescription = description
+            textSize = if (glyph.length > 1) 17f else 22f
+            gravity = Gravity.CENTER
+            setTextColor(palette.foreground)
+            background = roundedDrawable(palette.key, 12f)
+            elevation = dp(2).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                action()
+            }
+            layoutParams = LinearLayout.LayoutParams(0, keyDp(38), 1f).apply {
+                setMargins(dp(3), dp(2), dp(3), dp(2))
+            }
+        }
+    }
 
     private fun toolbarIcon(icon: Int, description: String, action: () -> Unit): View {
         return ImageView(this).apply {
@@ -637,6 +654,13 @@ class NovaInputMethodService : InputMethodService() {
             stateListAnimator = null
             isClickable = true
             isFocusable = true
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(65).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
+                }
+                false
+            }
             setOnClickListener { action() }
         }
     }
@@ -660,9 +684,11 @@ class NovaInputMethodService : InputMethodService() {
         }
         if (suggestions.isEmpty()) {
             row.visibility = View.INVISIBLE
+            row.layoutParams = row.layoutParams.apply { height = 0 }
             return
         }
         row.visibility = View.VISIBLE
+        row.layoutParams = row.layoutParams.apply { height = keyDp(26) }
         suggestions.forEach { candidate ->
             row.addView(keyView(candidate, 13f) {
                 if (mode == MODE_AVRO) commitAvroCandidate(candidate) else commitEnglishSuggestion(candidate)
