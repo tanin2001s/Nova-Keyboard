@@ -387,7 +387,6 @@ class NovaInputMethodService : InputMethodService() {
             if (!special && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 if (longPressSymbolsEnabled) {
                     view.setOnLongClickListener {
-                        performHapticFeedbackIfEnabled()
                         finishComposition()
                         currentInputConnection?.commitText(symbolHints[code[0]] ?: "", 1)
                         true
@@ -434,7 +433,6 @@ class NovaInputMethodService : InputMethodService() {
                     backspacePressed = false
                     handler.removeCallbacks(deleteRepeat)
                     if (event.action == MotionEvent.ACTION_UP && !backspaceLongPressed && !backspaceGestureHandled) {
-                        performHapticFeedbackIfEnabled()
                         backspace()
                     }
                     true
@@ -732,6 +730,38 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun ensureEnglishPunctuationSpacing() {
         // Keep this hook reserved for deterministic spacing rules; do not rewrite user text speculatively.
+    }
+
+
+    private fun runTextAssistant() {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString()
+        if (!selected.isNullOrBlank()) {
+            val corrected = OfflineTextAssistant.correct(selected)
+            ic.commitText(corrected, 1)
+            Toast.makeText(this, "Offline text cleanup applied", Toast.LENGTH_SHORT).show()
+            moreVisible = false
+            setInputView(buildKeyboard())
+            return
+        }
+        val before = ic.getTextBeforeCursor(320, 0)?.toString().orEmpty()
+        if (before.isBlank()) {
+            Toast.makeText(this, "Select text or type a sentence first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf('\n'))
+        val leading = before.substring(boundary + 1).takeWhile { it.isWhitespace() }
+        val segment = before.substring(boundary + 1 + leading.length)
+        if (segment.isBlank()) {
+            Toast.makeText(this, "No sentence to clean up", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val corrected = OfflineTextAssistant.correct(segment)
+        ic.deleteSurroundingText(segment.length, 0)
+        ic.commitText(corrected, 1)
+        Toast.makeText(this, "Offline text cleanup applied", Toast.LENGTH_SHORT).show()
+        moreVisible = false
+        setInputView(buildKeyboard())
     }
 
     private fun startVoiceInput() {
