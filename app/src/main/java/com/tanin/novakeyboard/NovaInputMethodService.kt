@@ -127,6 +127,7 @@ class NovaInputMethodService : InputMethodService() {
             when (intent?.action) {
                 ACTION_SETTINGS_CHANGED -> {
                     loadPreferences()
+                    loadClipboardHistory()
                     setInputView(buildKeyboard())
                 }
                 VoiceInputActivity.ACTION_VOICE_RESULT -> {
