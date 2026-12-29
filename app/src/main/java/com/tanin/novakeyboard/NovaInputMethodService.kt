@@ -41,6 +41,7 @@ import kotlin.math.abs
 class NovaInputMethodService : InputMethodService() {
     private var mode = MODE_ENGLISH
     private var shift = false
+    private var shouldCapNextEnglish = true
     private var symbolsPage = 0
     private var spaceDownX = 0f
     private var spaceMoved = false
@@ -258,6 +259,8 @@ class NovaInputMethodService : InputMethodService() {
         avroBuffer.setLength(0)
         latestAvroPreview = ""
         uniJoyHasantaPending = false
+        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+        shouldCapNextEnglish = before.isEmpty() || before.endsWith(". ") || before.endsWith("! ") || before.endsWith("? ") || before.endsWith("\n")
         refreshSuggestionRow()
     }
 
@@ -731,7 +734,7 @@ class NovaInputMethodService : InputMethodService() {
             val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
             if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
             row.addView(view, LinearLayout.LayoutParams(0, keyDp(44), weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
+                setMargins(dp(1), dp(2), dp(1), dp(2))
             })
         }
         return row
@@ -970,10 +973,10 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun englishCaseAdjusted(value: String): String {
-        if (value.isEmpty() || value.length != 1) return value
-        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString().orEmpty()
-        val shouldCap = before.isEmpty() || before.endsWith(". ") || before.endsWith("! ") || before.endsWith("? ") || before.endsWith("\n")
-        return if (shouldCap && value[0].isLowerCase()) value.uppercase(Locale.ROOT) else value
+        if (value.length != 1 || !value[0].isLetter()) return value
+        val result = if (shouldCapNextEnglish && value[0].isLowerCase()) value.uppercase(Locale.ROOT) else value
+        shouldCapNextEnglish = false
+        return result
     }
 
     private fun typeAvro(value: String) {
@@ -1097,6 +1100,7 @@ class NovaInputMethodService : InputMethodService() {
                 ensureEnglishPunctuationSpacing()
             }
             ic.commitText(ending, 1)
+            if (mode == MODE_ENGLISH && ending in listOf(".", "!", "?", "\n")) shouldCapNextEnglish = true
         }
         if (uniJoyHasantaPending) {
             ic.commitText("্", 1)
