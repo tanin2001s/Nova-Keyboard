@@ -402,7 +402,7 @@ class NovaInputMethodService : InputMethodService() {
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
-            val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
+            val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && (code[0].isLetter() || code[0].isDigit()) && symbolsPage == 0) {
                 UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
             } else keyLabel(code)
             val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else keyView(displayed, 17f) { press(code) }
@@ -658,8 +658,13 @@ class NovaInputMethodService : InputMethodService() {
             when (mode) {
                 MODE_AVRO -> typeAvro(typed)
                 MODE_UNIJOY -> typeUniJoy(typed[0])
-                else -> ic.commitText(englishCaseAdjusted(typed), 1)
+                else -> {
+                    ic.commitText(englishCaseAdjusted(typed), 1)
+                    refreshSuggestionRow()
+                }
             }
+        } else if (symbolsPage == 0 && mode == MODE_UNIJOY && typed.length == 1 && typed[0].isDigit()) {
+            finishComposition(UniJoy.map(typed[0]))
         } else finishComposition(typed)
 
         if (shift) {
