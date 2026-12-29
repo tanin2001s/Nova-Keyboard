@@ -271,7 +271,7 @@ class NovaInputMethodService : InputMethodService() {
         refreshSuggestionRow()
 
         if (numberRowEnabled && !symbolsPageIsActive()) {
-            root.addView(buildKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"), false),
+            root.addView(buildKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"), false, true),
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(27)))
         }
 
@@ -399,7 +399,7 @@ class NovaInputMethodService : InputMethodService() {
         return scroller
     }
 
-    private fun buildKeyRow(codes: List<String>, isLast: Boolean): View {
+    private fun buildKeyRow(codes: List<String>, isLast: Boolean, compact: Boolean = false): View {
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -411,7 +411,7 @@ class NovaInputMethodService : InputMethodService() {
             } else if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
             } else keyLabel(code)
-            val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else keyView(displayed, 17f) { press(code) }
+            val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else keyView(displayed, if (compact) 12f else 17f) { press(code) }
             if (code == KEY_BACKSPACE) attachBackspaceGestures(view)
             if (!special && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 val textView = view as TextView
@@ -430,7 +430,7 @@ class NovaInputMethodService : InputMethodService() {
                 code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
                 else -> 1f
             }
-            line.addView(view, LinearLayout.LayoutParams(0, keyDp(34), weight).apply {
+            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 34), weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
@@ -590,7 +590,7 @@ class NovaInputMethodService : InputMethodService() {
     private fun keyView(label: String, size: Float = 17f, action: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            textSize = size
+            textSize = size * keyboardHeight / 100f
             gravity = Gravity.CENTER
             setTextColor(palette.foreground)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
