@@ -443,6 +443,9 @@ class NovaInputMethodService : InputMethodService() {
         aiResultText = ""
         aiPanelMode = action
         aiBusy = false
+        moreVisible = true
+        clipboardVisible = false
+        emojiVisible = false
         setInputView(buildKeyboard())
     }
 
