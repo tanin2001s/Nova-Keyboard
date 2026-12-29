@@ -61,7 +61,7 @@ class SettingsActivity : Activity() {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val value = progress + 75
                     heightLabel.text = "Keyboard height: $value%"
-                    if (fromUser) prefs.edit().putInt("keyboard_height", value).apply()
+                    if (fromUser) { prefs.edit().putInt("keyboard_height", value).apply(); notifyKeyboardSettingsChanged() }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -91,6 +91,7 @@ class SettingsActivity : Activity() {
                 isAllCaps = false
                 setOnClickListener {
                     prefs.edit().putInt("theme", index).apply()
+                    notifyKeyboardSettingsChanged()
                     recreate()
                 }
             }, matchParams(dp(48)).apply { setMargins(0, dp(3), 0, dp(3)) })
@@ -105,6 +106,7 @@ class SettingsActivity : Activity() {
         })
         box.addView(actionButton("Clear clipboard history") {
             prefs.edit().putString("clipboard_history", "[]").apply()
+            notifyKeyboardSettingsChanged()
         })
         box.addView(TextView(this).apply {
             text = "Privacy: keyboard text stays on-device. Voice typing opens the speech-recognition service installed on your phone; that service may have its own privacy and network behavior."
@@ -114,6 +116,11 @@ class SettingsActivity : Activity() {
         })
 
         setContentView(scroll)
+    }
+
+
+    private fun notifyKeyboardSettingsChanged() {
+        sendBroadcast(Intent(NovaInputMethodService.ACTION_SETTINGS_CHANGED).setPackage(packageName))
     }
 
     private fun section(parent: LinearLayout, title: String) {
@@ -136,7 +143,8 @@ class SettingsActivity : Activity() {
             textSize = 15f
             setTextColor(Color.rgb(35, 43, 55))
             isChecked = prefs.getBoolean(key, default)
-            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply()
+                notifyKeyboardSettingsChanged() }
         }
         holder.addView(toggle)
         holder.addView(TextView(this).apply {
