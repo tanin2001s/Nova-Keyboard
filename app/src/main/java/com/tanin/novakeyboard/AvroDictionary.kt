@@ -38,18 +38,63 @@ object AvroDictionary {
         "shuvo" to "শুভ", "shubho" to "শুভ", "ratri" to "রাত্রি",
         "bujhi" to "বুঝি", "bujhte" to "বুঝতে", "bol" to "বল", "bolo" to "বলো",
         "bolun" to "বলুন", "likho" to "লিখো", "dekho" to "দেখো", "dao" to "দাও",
-        "den" to "দিন", "hobe na" to "হবে না", "amar nam" to "আমার নাম"
+        "den" to "দিন", "hobe na" to "হবে না", "amar nam" to "আমার নাম",
+        "amader" to "আমাদের", "amio" to "আমিও", "tader" to "তাদের", "tomra" to "তোমরা",
+        "tomader" to "তোমাদের", "jibon" to "জীবন", "jibone" to "জীবনে", "mon" to "মন", "mone" to "মনে",
+        "manusher" to "মানুষের", "shundor" to "সুন্দর", "sundor" to "সুন্দর", "shotti" to "সত্যি",
+        "shotto" to "সত্য", "proyojon" to "প্রয়োজন", "dorkar" to "দরকার", "kaj" to "কাজ",
+        "kotha" to "কথা", "kothao" to "কোথাও", "basha" to "বাসা", "bari" to "বাড়ি", "ghor" to "ঘর",
+        "bondhu" to "বন্ধু", "bondhutto" to "বন্ধুত্ব", "shomossa" to "সমস্যা", "somossa" to "সমস্যা",
+        "shomadhan" to "সমাধান", "somadhan" to "সমাধান", "shikkhok" to "শিক্ষক", "chatro" to "ছাত্র",
+        "chhatro" to "ছাত্র", "porikkha" to "পরীক্ষা", "chakri" to "চাকরি", "bisesh" to "বিশেষ",
+        "bishoy" to "বিষয়", "shadhinota" to "স্বাধীনতা", "shadhin" to "স্বাধীন", "shorkar" to "সরকার",
+        "sorkar" to "সরকার", "onnno" to "অন্য", "onnanno" to "অন্যান্য", "prothom" to "প্রথম",
+        "ditiyo" to "দ্বিতীয়", "tritiyo" to "তৃতীয়", "bujhlam" to "বুঝলাম", "bujhtechi" to "বুঝতেছি",
+        "jante" to "জানতে", "jani" to "জানি", "janina" to "জানিনা", "bolte" to "বলতে",
+        "hothat" to "হঠাৎ", "kintu" to "কিন্তু", "tobe" to "তবে", "jodi" to "যদি",
+        "tahole" to "তাহলে", "karone" to "কারণে", "shobai" to "সবাই", "shokol" to "সকল",
+        "pore" to "পরে", "age" to "আগে", "akhon" to "এখন", "ekhono" to "এখনো",
+        "onnodike" to "অন্যদিকে", "proti" to "প্রতি", "shobcheye" to "সবচেয়ে"
     )
 
     fun suggest(input: String, limit: Int = 4): List<String> {
         val query = input.trim().lowercase(Locale.ROOT)
         if (query.length < 2 || limit <= 0) return emptyList()
-        return entries.asSequence()
-            .filter { it.first.startsWith(query) }
-            .sortedBy { if (it.first == query) 0 else it.first.length }
-            .map { it.second }
-            .distinct()
-            .take(limit)
-            .toList()
+
+        val ranked = entries.mapNotNull { entry ->
+            val roman = entry.first
+            val distance = when {
+                roman.startsWith(query) -> 0
+                query.length >= 3 && distanceAtMostOne(query, roman) -> 1
+                else -> return@mapNotNull null
+            }
+            Triple(roman, entry.second, distance)
+        }.sortedWith(compareBy<Triple<String, String, Int>> { it.third }
+            .thenBy { if (it.first == query) 0 else it.first.length })
+
+        return ranked.asSequence().map { it.second }.distinct().take(limit).toList()
+    }
+
+    private fun distanceAtMostOne(left: String, right: String): Boolean {
+        if (kotlin.math.abs(left.length - right.length) > 1) return false
+        var i = 0
+        var j = 0
+        var edits = 0
+        while (i < left.length && j < right.length) {
+            if (left[i] == right[j]) {
+                i++
+                j++
+            } else {
+                edits++
+                if (edits > 1) return false
+                when {
+                    left.length > right.length -> i++
+                    right.length > left.length -> j++
+                    else -> { i++; j++ }
+                }
+            }
+        }
+        if (i < left.length || j < right.length) edits++
+        return edits <= 1
     }
 }
