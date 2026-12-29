@@ -275,23 +275,23 @@ class NovaInputMethodService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        toolbar.addView(toolbarGlyph("▦", "More tools") {
+        toolbar.addView(toolbarIconWeighted(R.drawable.ic_grid, "More tools") {
             moreVisible = !moreVisible
             clipboardVisible = false
             emojiVisible = false
             setInputView(buildKeyboard())
         })
-        toolbar.addView(toolbarGlyph("⚙", "Settings") {
+        toolbar.addView(toolbarIconWeighted(R.drawable.ic_settings, "Settings") {
             startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         })
-        toolbar.addView(toolbarGlyph("文A", "Live Translate") { openExternalTextTool(true) })
-        toolbar.addView(toolbarGlyph("▤", "Clipboard") {
+        toolbar.addView(toolbarIconWeighted(R.drawable.ic_translate, "Live Translate") { openAiPanel("translate") })
+        toolbar.addView(toolbarIconWeighted(R.drawable.ic_clipboard, "Clipboard") {
             clipboardVisible = !clipboardVisible
             emojiVisible = false
             moreVisible = false
             setInputView(buildKeyboard())
         })
-        toolbar.addView(toolbarGlyph("🎙", "Voice typing") { startVoiceInput() })
+        toolbar.addView(toolbarIconWeighted(R.drawable.ic_mic, "Voice typing") { startVoiceInput() })
         root.addView(toolbar)
 
         if (moreVisible) {
@@ -339,6 +339,26 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun symbolsPageIsActive() = symbolsPage != 0
+
+    private fun toolbarIconWeighted(icon: Int, description: String, action: () -> Unit): View {
+        return ImageView(this).apply {
+            contentDescription = description
+            setImageResource(icon)
+            setColorFilter(palette.foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = roundedDrawable(palette.background, 12f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                action()
+            }
+            layoutParams = LinearLayout.LayoutParams(0, keyDp(38), 1f).apply {
+                setMargins(dp(3), dp(2), dp(3), dp(2))
+            }
+        }
+    }
 
     private fun toolbarGlyph(glyph: String, description: String, action: () -> Unit): View {
         return TextView(this).apply {
@@ -680,7 +700,7 @@ class NovaInputMethodService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        val keys = listOf(KEY_SYMBOLS, KEY_EMOJI, ",", KEY_SPACE, ".", KEY_ENTER)
+        val keys = listOf(KEY_SYMBOLS, ",", KEY_EMOJI, KEY_SPACE, ".", KEY_ENTER)
         keys.forEach { code ->
             val label = when (code) {
                 KEY_SYMBOLS -> if (symbolsPage == 0) "?123" else if (symbolsPage == 1) "=\\<" else "ABC"
@@ -758,9 +778,9 @@ class NovaInputMethodService : InputMethodService() {
         }
     }
 
-    private fun roundedDrawable(color: Int, radius: Float = 1f) = GradientDrawable().apply {
+    private fun roundedDrawable(color: Int, radius: Float = 7f) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(9).toFloat()
+        cornerRadius = dp(radius.toInt().coerceAtLeast(1)).toFloat()
         alpha = 255
     }
 
