@@ -583,7 +583,12 @@ class NovaInputMethodService : InputMethodService() {
                 (listOf(converted) + AvroDictionary.suggest(avroBuffer.toString()))
                     .filter { it.isNotBlank() }.distinct().take(4)
             }
-            mode == MODE_ENGLISH -> listOf("✓", "✎").take(0)
+            mode == MODE_ENGLISH -> {
+                val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+                val word = Regex("([A-Za-z']+)$").find(before)?.groupValues?.get(1).orEmpty()
+                val correction = englishCorrections[word.lowercase(Locale.ROOT)]
+                if (word.isNotEmpty() && correction != null) listOf(word, correction) else emptyList()
+            }
             else -> emptyList()
         }
         if (suggestions.isEmpty()) {
@@ -592,11 +597,22 @@ class NovaInputMethodService : InputMethodService() {
         }
         row.visibility = View.VISIBLE
         suggestions.forEach { candidate ->
-            row.addView(keyView(candidate, 13f) { commitAvroCandidate(candidate) },
+            row.addView(keyView(candidate, 13f) {
+                if (mode == MODE_AVRO) commitAvroCandidate(candidate) else commitEnglishSuggestion(candidate)
+            },
                 LinearLayout.LayoutParams(0, keyDp(27), 1f).apply {
                     setMargins(dp(2), dp(1), dp(2), dp(1))
                 })
         }
+    }
+
+    private fun commitEnglishSuggestion(candidate: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+        val word = Regex("([A-Za-z']+)$").find(before)?.groupValues?.get(1) ?: return
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(candidate, 1)
+        refreshSuggestionRow()
     }
 
     private fun commitAvroCandidate(candidate: String) {
