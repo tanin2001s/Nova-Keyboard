@@ -554,6 +554,12 @@ class NovaInputMethodService : InputMethodService() {
         view.text = text
     }
 
+    private fun keyLabel(code: String): String = when (code) {
+        KEY_SHIFT -> "⇧"
+        KEY_BACKSPACE -> "⌫"
+        else -> if (shift && code.length == 1 && code[0].isLetter()) code.uppercase(Locale.ROOT) else code
+    }
+
     private fun keyView(label: String, size: Float = 17f, action: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
