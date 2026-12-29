@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -109,7 +110,21 @@ class NovaInputMethodService : InputMethodService() {
         "ill" to "I'll", "id" to "I'd", "youre" to "you're", "theyre" to "they're",
         "thats" to "that's", "whats" to "what's", "lets" to "let's", "didnt" to "didn't",
         "becouse" to "because", "begining" to "beginning", "accomodate" to "accommodate",
-        "untill" to "until", "freind" to "friend", "acheive" to "achieve", "knowlege" to "knowledge"
+        "untill" to "until", "freind" to "friend", "acheive" to "achieve", "knowlege" to "knowledge",
+        "adress" to "address", "arguement" to "argument", "calender" to "calendar",
+        "comming" to "coming", "concious" to "conscious", "curiousity" to "curiosity",
+        "embarass" to "embarrass", "existance" to "existence", "fourty" to "forty",
+        "grammer" to "grammar", "happend" to "happened", "independant" to "independent",
+        "wierd" to "weird", "occassion" to "occasion", "persue" to "pursue",
+        "posession" to "possession", "priviledge" to "privilege", "publically" to "publicly",
+        "rythm" to "rhythm", "succesful" to "successful", "tommorow" to "tomorrow",
+        "truely" to "truly", "usefull" to "useful", "writting" to "writing",
+        "alot" to "a lot", "agian" to "again", "becasue" to "because",
+        "beleive" to "believe", "buisness" to "business", "dissapear" to "disappear",
+        "exagerate" to "exaggerate", "finaly" to "finally", "foriegn" to "foreign",
+        "harrass" to "harass", "immediatly" to "immediately", "neccessary" to "necessary",
+        "noticable" to "noticeable", "parliment" to "parliament", "refered" to "referred",
+        "restaraunt" to "restaurant", "suprise" to "surprise", "tounge" to "tongue"
     )
 
     private val clipboardManager by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
@@ -614,7 +629,7 @@ class NovaInputMethodService : InputMethodService() {
                 (listOf(converted) + AvroDictionary.suggest(avroBuffer.toString()))
                     .filter { it.isNotBlank() }.distinct().take(4)
             }
-            mode == MODE_ENGLISH -> {
+            mode == MODE_ENGLISH && shouldAutoCorrect() -> {
                 val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
                 val word = Regex("([A-Za-z']+)$").find(before)?.groupValues?.get(1).orEmpty()
                 val correction = englishCorrections[word.lowercase(Locale.ROOT)]
@@ -793,7 +808,7 @@ class NovaInputMethodService : InputMethodService() {
             ic.commitText(converted + ending, 1)
             avroBuffer.setLength(0)
         } else if (ending.isNotEmpty()) {
-            if (mode == MODE_ENGLISH && autoCorrectEnabled && ending in listOf(" ", ".", ",", "!", "?", ";", ":")) {
+            if (mode == MODE_ENGLISH && shouldAutoCorrect() && ending in listOf(" ", ".", ",", "!", "?", ";", ":")) {
                 commitEnglishWordCorrection()
             }
             if (mode == MODE_ENGLISH && ending == " ") {
@@ -806,6 +821,23 @@ class NovaInputMethodService : InputMethodService() {
             uniJoyHasantaPending = false
         }
         refreshSuggestionRow()
+    }
+
+    private fun shouldAutoCorrect(): Boolean {
+        if (!autoCorrectEnabled) return false
+        val info = currentInputEditorInfo ?: return false
+        val inputType = info.inputType
+        if ((inputType and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false
+        if ((inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return false
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return variation !in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_URI
+        )
     }
 
     private fun commitEnglishWordCorrection() {
