@@ -70,6 +70,7 @@ class NovaInputMethodService : InputMethodService() {
     private var aiBusy = false
     private var aiQuestion = ""
     private var pendingAvroPreview: String? = null
+    private var latestAvroPreview = ""
 
     private data class Palette(val name: String, val background: Int, val key: Int, val foreground: Int, val accent: Int)
     private val palettes = listOf(
@@ -253,7 +254,9 @@ class NovaInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        avroGeneration++
         avroBuffer.setLength(0)
+        latestAvroPreview = ""
         uniJoyHasantaPending = false
         refreshSuggestionRow()
     }
@@ -846,7 +849,7 @@ class NovaInputMethodService : InputMethodService() {
         val row = suggestionRow ?: return
         val suggestions = when {
             mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
-                val converted = avroPreview ?: runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault("")
+                val converted = avroPreview ?: latestAvroPreview
                 (listOf(converted) + AvroDictionary.suggest(avroBuffer.toString()))
                     .filter { it.isNotBlank() }.distinct().take(4)
             }
@@ -989,6 +992,7 @@ class NovaInputMethodService : InputMethodService() {
                 .getOrDefault(snapshot)
             handler.post {
                 if (generation != avroGeneration || mode != MODE_AVRO) return@post
+                latestAvroPreview = converted
                 currentInputConnection?.setComposingText(converted, 1)
                 scheduleSuggestionRefresh(converted)
             }
@@ -1020,6 +1024,7 @@ class NovaInputMethodService : InputMethodService() {
                 avroBuffer.deleteCharAt(avroBuffer.length - 1)
                 if (avroBuffer.isEmpty()) {
                     avroGeneration++
+                    latestAvroPreview = ""
                     ic.setComposingText("", 1)
                     ic.finishComposingText()
                     refreshSuggestionRow("")
@@ -1037,14 +1042,18 @@ class NovaInputMethodService : InputMethodService() {
         val ic = currentInputConnection ?: return
         if ((ic.getSelectedText(0)?.length ?: 0) > 0) {
             ic.commitText("", 1)
+            avroGeneration++
             avroBuffer.setLength(0)
+            latestAvroPreview = ""
             refreshSuggestionRow("")
             return
         }
         if (avroBuffer.isNotEmpty()) {
+            avroGeneration++
             ic.setComposingText("", 1)
             ic.finishComposingText()
             avroBuffer.setLength(0)
+            latestAvroPreview = ""
             refreshSuggestionRow("")
         }
         val before = ic.getTextBeforeCursor(240, 0)?.toString().orEmpty()
@@ -1079,6 +1088,7 @@ class NovaInputMethodService : InputMethodService() {
                 .getOrDefault(avroBuffer.toString())
             ic.commitText(converted + ending, 1)
             avroBuffer.setLength(0)
+            latestAvroPreview = ""
         } else if (ending.isNotEmpty()) {
             if (mode == MODE_ENGLISH && shouldAutoCorrect() && ending in listOf(" ", ".", ",", "!", "?", ";", ":")) {
                 commitEnglishWordCorrection()
