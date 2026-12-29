@@ -90,8 +90,8 @@ class NovaInputMethodService : InputMethodService() {
     )
     private val symbolPageTwo = listOf(
         listOf("~","`","|","•","√","π","÷","×","¶","∆"),
-        listOf("£","€","¥","৳","¢","^","°","=","{","}"),
-        listOf("[","]","<",">","\\","_","©","®","™",KEY_BACKSPACE)
+        listOf("£","€","¥","৳","¢","^","°","±","≠","≤"),
+        listOf("≥","‰","℃","℉","↑","↓","←","→","©",KEY_BACKSPACE)
     )
 
     private val englishCorrections = mapOf(
@@ -190,7 +190,7 @@ class NovaInputMethodService : InputMethodService() {
     private fun loadPreferences() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         themeIndex = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
-        keyboardHeight = prefs.getInt("keyboard_height", 90).coerceIn(75, 115)
+        keyboardHeight = prefs.getInt("keyboard_height", 95).coerceIn(75, 115)
         numberRowEnabled = prefs.getBoolean("number_row", true)
         longPressSymbolsEnabled = prefs.getBoolean("long_press_symbols", true)
         autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
