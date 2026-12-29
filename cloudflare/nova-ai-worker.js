@@ -59,9 +59,11 @@ export default {
         const out = await env.AI.run(MODEL_CHAT, {
           messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
           max_tokens: 700,
-          temperature: action === "grammar" ? 0.15 : 0.45
+          temperature: action === "grammar" ? 0.15 : 0.45,
+          chat_template_kwargs: { enable_thinking: false }
         });
-        result = out.response || out.output_text || out.result || "";
+        result = out.response || out.output_text || out.result ||
+          out.choices?.[0]?.message?.content || "";
       }
       result = String(result).trim();
       if (!result) throw new Error("The AI model returned an empty result");
