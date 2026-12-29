@@ -34,7 +34,7 @@ class SettingsActivity : Activity() {
             setTextColor(Color.rgb(26, 32, 42))
         })
         box.addView(TextView(this).apply {
-            text = "Version 1.4 · Personal keyboard"
+            text = "Version 1.7 · Personal keyboard"
             textSize = 13f
             setTextColor(Color.rgb(100, 110, 125))
             setPadding(0, dp(4), 0, dp(18))
@@ -70,7 +70,7 @@ class SettingsActivity : Activity() {
         heightLabel.text = "Keyboard height: ${prefs.getInt("keyboard_height", 95)}%"
         box.addView(height)
 
-        addSwitch(box, "Number row", "Show 1–0 above the letters", "number_row", true)
+        addSwitch(box, "Separate number row", "Off by default: digits appear as small hints on QWERTY keys", "number_row", false)
         addSwitch(box, "Long-press symbols", "Hold a letter to type its small symbol hint", "long_press_symbols", true)
 
         section(box, "TYPING")
