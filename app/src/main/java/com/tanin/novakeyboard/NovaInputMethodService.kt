@@ -24,6 +24,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -51,6 +52,7 @@ class NovaInputMethodService : InputMethodService() {
     private var backspaceGestureHandled = false
     private var backspaceDownX = 0f
     private var backspaceDownAt = 0L
+    private var backspaceWordsDeleted = 0
 
     private data class Palette(val name: String, val background: Int, val key: Int, val foreground: Int, val accent: Int)
     private val palettes = listOf(
@@ -222,14 +224,14 @@ class NovaInputMethodService : InputMethodService() {
             setPadding(dp(7), 0, dp(4), 0)
         }
         toolbar.addView(modeStatus, LinearLayout.LayoutParams(0, keyDp(29), 1f))
-        toolbar.addView(toolbarButton("▣", "Clipboard") {
+        toolbar.addView(toolbarIcon(R.drawable.ic_clipboard, "Clipboard") {
             clipboardVisible = !clipboardVisible
             emojiVisible = false
             moreVisible = false
             setInputView(buildKeyboard())
         })
-        toolbar.addView(toolbarButton("●", "Voice typing") { startVoiceInput() })
-        toolbar.addView(toolbarButton("⋯", "More tools and settings") {
+        toolbar.addView(toolbarIcon(R.drawable.ic_mic, "Voice typing") { startVoiceInput() })
+        toolbar.addView(toolbarIcon(R.drawable.ic_more, "More tools and settings") {
             moreVisible = !moreVisible
             clipboardVisible = false
             emojiVisible = false
@@ -284,14 +286,14 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun symbolsPageIsActive() = symbolsPage != 0
 
-    private fun toolbarButton(glyph: String, description: String, action: () -> Unit): View {
-        return TextView(this).apply {
-            text = glyph
+    private fun toolbarIcon(icon: Int, description: String, action: () -> Unit): View {
+        return ImageView(this).apply {
             contentDescription = description
-            textSize = 19f
-            gravity = Gravity.CENTER
-            setTextColor(palette.foreground)
-            background = roundedDrawable(palette.key, 0.45f)
+            setImageResource(icon)
+            setColorFilter(palette.foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = roundedDrawable(palette.key)
             isClickable = true
             setOnClickListener {
                 if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
@@ -300,6 +302,17 @@ class NovaInputMethodService : InputMethodService() {
             layoutParams = LinearLayout.LayoutParams(keyDp(34), keyDp(29)).apply {
                 setMargins(dp(2), 0, dp(2), dp(2))
             }
+        }
+    }
+
+    private fun backspaceIcon(): View {
+        return ImageView(this).apply {
+            contentDescription = "Backspace"
+            setImageResource(R.drawable.ic_backspace)
+            setColorFilter(palette.foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = roundedDrawable(palette.key)
         }
     }
 
@@ -382,18 +395,20 @@ class NovaInputMethodService : InputMethodService() {
             val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
             } else keyLabel(code)
-            val view = keyView(displayed, 17f) { press(code) }
+            val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else keyView(displayed, 17f) { press(code) }
             if (code == KEY_BACKSPACE) attachBackspaceGestures(view)
             if (!special && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
+                val textView = view as TextView
                 if (longPressSymbolsEnabled) {
-                    view.setOnLongClickListener {
+                    textView.setOnLongClickListener {
+                        if (hapticEnabled) textView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                         finishComposition()
                         currentInputConnection?.commitText(symbolHints[code[0]] ?: "", 1)
                         true
                     }
                 }
                 val hint = symbolHints[code[0]]
-                if (hint != null) applySymbolHint(view, displayed, hint)
+                if (hint != null && longPressSymbolsEnabled) applySymbolHint(textView, displayed, hint)
             }
             val weight = when {
                 code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
@@ -406,7 +421,7 @@ class NovaInputMethodService : InputMethodService() {
         return line
     }
 
-    private fun attachBackspaceGestures(view: TextView) {
+    private fun attachBackspaceGestures(view: View) {
         view.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
@@ -415,17 +430,22 @@ class NovaInputMethodService : InputMethodService() {
                     backspaceGestureHandled = false
                     backspaceDownX = event.rawX
                     backspaceDownAt = SystemClock.uptimeMillis()
+                    backspaceWordsDeleted = 0
                     handler.removeCallbacks(deleteRepeat)
                     handler.postDelayed(deleteRepeat, 360L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val delta = event.rawX - backspaceDownX
-                    if (delta < -dp(26) && !backspaceGestureHandled) {
+                    if (delta < -dp(26)) {
                         backspaceGestureHandled = true
                         backspacePressed = false
                         handler.removeCallbacks(deleteRepeat)
-                        deleteWordBeforeCursor()
+                        val requestedWords = (abs(delta) / dp(34)).toInt().coerceAtLeast(1).coerceAtMost(12)
+                        while (backspaceWordsDeleted < requestedWords) {
+                            deleteWordBeforeCursor()
+                            backspaceWordsDeleted++
+                        }
                     }
                     true
                 }
