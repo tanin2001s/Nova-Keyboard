@@ -124,11 +124,19 @@ class NovaInputMethodService : InputMethodService() {
 
     private val voiceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val spokenText = intent?.getStringExtra(VoiceInputActivity.EXTRA_TEXT)?.trim().orEmpty()
-            if (spokenText.isNotEmpty()) {
-                finishComposition()
-                currentInputConnection?.commitText(spokenText, 1)
-                Toast.makeText(this@NovaInputMethodService, "Voice text inserted", Toast.LENGTH_SHORT).show()
+            when (intent?.action) {
+                ACTION_SETTINGS_CHANGED -> {
+                    loadPreferences()
+                    setInputView(buildKeyboard())
+                }
+                VoiceInputActivity.ACTION_VOICE_RESULT -> {
+                    val spokenText = intent.getStringExtra(VoiceInputActivity.EXTRA_TEXT)?.trim().orEmpty()
+                    if (spokenText.isNotEmpty()) {
+                        finishComposition()
+                        currentInputConnection?.commitText(spokenText, 1)
+                        Toast.makeText(this@NovaInputMethodService, "Voice text inserted", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }
@@ -146,6 +154,7 @@ class NovaInputMethodService : InputMethodService() {
         private const val KEY_EMOJI = "EMOJI"
         private const val PREFS = "nova_keyboard"
         private const val HISTORY_KEY = "clipboard_history"
+        const val ACTION_SETTINGS_CHANGED = "com.tanin.novakeyboard.SETTINGS_CHANGED"
     }
 
     override fun onCreate() {
@@ -153,7 +162,7 @@ class NovaInputMethodService : InputMethodService() {
         loadPreferences()
         loadClipboardHistory()
         clipboardManager.addPrimaryClipChangedListener(clipboardListener)
-        val filter = IntentFilter(VoiceInputActivity.ACTION_VOICE_RESULT)
+        val filter = IntentFilter(VoiceInputActivity.ACTION_VOICE_RESULT).apply { addAction(ACTION_SETTINGS_CHANGED) }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(voiceReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
