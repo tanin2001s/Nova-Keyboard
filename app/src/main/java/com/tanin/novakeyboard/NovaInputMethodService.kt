@@ -8,6 +8,11 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.SuperscriptSpan
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Handler
@@ -289,7 +294,7 @@ class NovaInputMethodService : InputMethodService() {
             background = roundedDrawable(palette.key, 0.45f)
             isClickable = true
             setOnClickListener {
-                performHapticFeedbackIfEnabled()
+                if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 action()
             }
             layoutParams = LinearLayout.LayoutParams(keyDp(34), keyDp(29)).apply {
@@ -304,9 +309,10 @@ class NovaInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER
         }
         listOf(
+            "Quick fix" to { runTextAssistant() },
             "Settings" to { startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-            "Themes" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) },
-            "Clear clipboard" to { clipboardHistory.clear(); persistClipboardHistory(); setInputView(buildKeyboard()) }
+            "Theme" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) },
+            "Clear clips" to { clipboardHistory.clear(); persistClipboardHistory(); setInputView(buildKeyboard()) }
         ).forEach { (label, action) ->
             strip.addView(keyView(label, 11f, action), LinearLayout.LayoutParams(0, keyDp(36), 1f).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
@@ -373,10 +379,10 @@ class NovaInputMethodService : InputMethodService() {
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
-            val view = keyView(keyLabel(code), 17f) {
-                performHapticFeedbackIfEnabled()
-                press(code)
-            }
+            val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
+                UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
+            } else keyLabel(code)
+            val view = keyView(displayed, 17f) { press(code) }
             if (code == KEY_BACKSPACE) attachBackspaceGestures(view)
             if (!special && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 if (longPressSymbolsEnabled) {
@@ -387,7 +393,8 @@ class NovaInputMethodService : InputMethodService() {
                         true
                     }
                 }
-                if (mode == MODE_UNIJOY) view.text = UniJoy.map(code[0])
+                val hint = symbolHints[code[0]]
+                if (hint != null) applySymbolHint(view, displayed, hint)
             }
             val weight = when {
                 code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
@@ -504,10 +511,19 @@ class NovaInputMethodService : InputMethodService() {
         }
     }
 
-    private fun roundedDrawable(color: Int, radius: Float = 0.32f) = GradientDrawable().apply {
+    private fun roundedDrawable(color: Int, radius: Float = 1f) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(9).toFloat()
-        alpha = (255 * radius).toInt().coerceIn(80, 255)
+        alpha = 255
+    }
+
+    private fun applySymbolHint(view: TextView, label: String, hint: String) {
+        val text = SpannableStringBuilder(label).append(" ").append(hint)
+        val start = label.length + 1
+        text.setSpan(RelativeSizeSpan(0.55f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(SuperscriptSpan(), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(ForegroundColorSpan(palette.accent), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        view.text = text
     }
 
     private fun keyView(label: String, size: Float = 17f, action: () -> Unit): TextView {
@@ -662,6 +678,12 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun deleteWordBeforeCursor() {
         val ic = currentInputConnection ?: return
+        if (avroBuffer.isNotEmpty()) {
+            ic.setComposingText("", 1)
+            ic.finishComposingText()
+            avroBuffer.setLength(0)
+            refreshSuggestionRow("")
+        }
         val before = ic.getTextBeforeCursor(240, 0)?.toString().orEmpty()
         if (before.isEmpty()) return
         var index = before.length - 1
@@ -710,10 +732,6 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun ensureEnglishPunctuationSpacing() {
         // Keep this hook reserved for deterministic spacing rules; do not rewrite user text speculatively.
-    }
-
-    private fun performHapticFeedbackIfEnabled() {
-        if (hapticEnabled) currentInputView?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
     private fun startVoiceInput() {
