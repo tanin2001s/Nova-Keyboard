@@ -406,7 +406,9 @@ class NovaInputMethodService : InputMethodService() {
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
-            val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && (code[0].isLetter() || code[0].isDigit()) && symbolsPage == 0) {
+            val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isDigit() && symbolsPage == 0) {
+                if (shift) shiftedUniJoyNumbers[code[0]] ?: UniJoy.map(code[0]) else UniJoy.map(code[0])
+            } else if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
             } else keyLabel(code)
             val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else keyView(displayed, 17f) { press(code) }
