@@ -10,7 +10,7 @@ https://github.com/tanin2001s/Nova-Keyboard/releases/latest/download/Nova-Keyboa
 
 GitHub Actions artifacts are ZIP files. Use the GitHub Release asset above when you need the APK itself.
 
-## Included in version 1.7
+## Included in version 1.8
 
 - Native Android InputMethodService keyboard.
 - English QWERTY, offline Avro phonetic Bangla and UniJoy Unicode.
