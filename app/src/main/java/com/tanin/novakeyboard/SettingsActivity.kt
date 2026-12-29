@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
@@ -28,11 +29,33 @@ class SettingsActivity : Activity() {
         }
         scroll.addView(box)
 
-        box.addView(TextView(this).apply {
-            text = "Nova Keyboard"
-            textSize = 27f
-            setTextColor(Color.rgb(26, 32, 42))
-        })
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(22), dp(20), dp(22))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(20, 42, 92), Color.rgb(37, 99, 235), Color.rgb(124, 58, 237))
+            ).apply { cornerRadius = dp(24).toFloat() }
+            elevation = dp(5).toFloat()
+            addView(TextView(this@SettingsActivity).apply {
+                text = "✦  NOVA"
+                textSize = 13f
+                letterSpacing = 0.16f
+                setTextColor(Color.rgb(191, 219, 254))
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Keyboard, reimagined."
+                textSize = 25f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(8), 0, dp(3))
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = "Fast typing  ·  Bangla + English  ·  Personal tools"
+                textSize = 12f
+                setTextColor(Color.rgb(219, 234, 254))
+            })
+        }, matchParams(dp(132)))
         box.addView(TextView(this).apply {
             text = "Version 1.7 · Personal keyboard"
             textSize = 13f
@@ -160,6 +183,13 @@ class SettingsActivity : Activity() {
         text = label
         isAllCaps = false
         textSize = 14f
+        setTextColor(Color.WHITE)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.rgb(37, 99, 235), Color.rgb(79, 70, 229))
+        ).apply { cornerRadius = dp(14).toFloat() }
+        elevation = dp(2).toFloat()
+        setPadding(dp(12), dp(5), dp(12), dp(5))
         setOnClickListener { action() }
     }
 
