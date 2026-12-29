@@ -64,6 +64,7 @@ class NovaInputMethodService : InputMethodService() {
     private var aiResultText = ""
     private var aiBusy = false
     private var aiQuestion = ""
+    private var pendingAvroPreview: String? = null
 
     private data class Palette(val name: String, val background: Int, val key: Int, val foreground: Int, val accent: Int)
     private val palettes = listOf(
@@ -142,7 +143,7 @@ class NovaInputMethodService : InputMethodService() {
     private val clipboardManager by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { rememberClipboard() }
 
-    private val suggestionRefresh = Runnable { refreshSuggestionRow() }
+    private val suggestionRefresh = Runnable { refreshSuggestionRow(pendingAvroPreview); pendingAvroPreview = null }
 
     private val deleteRepeat = object : Runnable {
         override fun run() {
@@ -802,9 +803,10 @@ class NovaInputMethodService : InputMethodService() {
         }
     }
 
-    private fun scheduleSuggestionRefresh() {
+    private fun scheduleSuggestionRefresh(avroPreview: String? = null) {
+        pendingAvroPreview = avroPreview
         handler.removeCallbacks(suggestionRefresh)
-        handler.postDelayed(suggestionRefresh, 90L)
+        handler.postDelayed(suggestionRefresh, if (avroPreview != null) 110L else 130L)
     }
 
     private fun refreshSuggestionRow(avroPreview: String? = null) {
@@ -941,7 +943,7 @@ class NovaInputMethodService : InputMethodService() {
         avroBuffer.append(value.lowercase(Locale.ROOT))
         val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault(avroBuffer.toString())
         ic.setComposingText(converted, 1)
-        refreshSuggestionRow(converted)
+        scheduleSuggestionRefresh(converted)
     }
 
     private fun typeUniJoy(key: Char) {
