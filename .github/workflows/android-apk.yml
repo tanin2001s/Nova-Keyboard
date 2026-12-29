@@ -26,6 +26,22 @@ jobs:
           gradle-version: '8.9'
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
+      - name: Smoke test built-in Nova AI
+        run: |
+          set -euo pipefail
+          test_ai() {
+            local payload="$1"
+            local response
+            response="$(curl --fail --silent --show-error --max-time 45 \
+              -X POST "https://nova-ai.current-affairs-bd-tanin.workers.dev/api" \
+              -H "Content-Type: application/json" \
+              -H "X-Nova-Client: nova-personal-client-2026-12-v1" \
+              --data "$payload")"
+            echo "$response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success") and d.get("result","").strip(), d; print("AI smoke test passed:", d["result"][:100])'
+          }
+          test_ai '{"action":"grammar","text":"he don\u0027t know nothing"}'
+          test_ai '{"action":"translate","text":"Good morning","targetLanguage":"bn"}'
+          test_ai '{"action":"ask","text":"Hello","question":"Say hello in Bangla"}'
       - name: Verify APK signature and package
         run: |
           set -euo pipefail
