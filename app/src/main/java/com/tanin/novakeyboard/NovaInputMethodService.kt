@@ -492,13 +492,29 @@ class NovaInputMethodService : InputMethodService() {
                 KEY_EMOJI -> 1.05f
                 else -> 0.8f
             }
-            val view = keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
-            if (code == KEY_SPACE) attachSpaceGestures(view)
+            val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
+            if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
             row.addView(view, LinearLayout.LayoutParams(0, keyDp(37), weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
         return row
+    }
+
+    private fun emojiIcon(): View {
+        return ImageView(this).apply {
+            contentDescription = "Emoji"
+            setImageResource(R.drawable.ic_emoji)
+            setColorFilter(palette.foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = roundedDrawable(palette.key)
+            isClickable = true
+            setOnClickListener {
+                if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                press(KEY_EMOJI)
+            }
+        }
     }
 
     private fun enterLabel(): String {
