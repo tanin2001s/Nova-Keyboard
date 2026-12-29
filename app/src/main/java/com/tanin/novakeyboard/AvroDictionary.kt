@@ -60,15 +60,15 @@ object AvroDictionary {
     // Pre-index every useful prefix once. A keystroke should not scan the
     // entire lexicon and allocate/sort a new list on the keyboard's hot path.
     private val prefixIndex: Map<String, List<String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        buildMap<String, List<String>> {
-            entries.forEach { (roman, bangla) ->
-                for (length in 2..roman.length) {
-                    val prefix = roman.substring(0, length)
-                    val list = get(prefix).orEmpty()
-                    if (bangla !in list) put(prefix, list + bangla)
-                }
+        val index = mutableMapOf<String, List<String>>()
+        entries.forEach { (roman, bangla) ->
+            for (length in 2..roman.length) {
+                val prefix = roman.substring(0, length)
+                val current = index[prefix].orEmpty()
+                if (bangla !in current) index[prefix] = current + bangla
             }
         }
+        index
     }
 
     fun suggest(input: String, limit: Int = 4): List<String> {
