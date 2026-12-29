@@ -134,12 +134,17 @@ class NovaInputMethodService : InputMethodService() {
         override fun run() {
             if (!backspacePressed || backspaceGestureHandled) return
             backspaceLongPressed = true
-            backspace()
+
+            // Match the familiar Gboard behaviour: a held backspace removes
+            // whole words, not one character at a time. The repeat accelerates
+            // while held so a full line can be cleared without repeated taps.
+            deleteWordBeforeCursor()
+
             val held = SystemClock.uptimeMillis() - backspaceDownAt
             val delay = when {
-                held > 1100L -> 32L
-                held > 600L -> 48L
-                else -> 85L
+                held > 1400L -> 55L
+                held > 850L -> 80L
+                else -> 125L
             }
             handler.postDelayed(this, delay)
         }
