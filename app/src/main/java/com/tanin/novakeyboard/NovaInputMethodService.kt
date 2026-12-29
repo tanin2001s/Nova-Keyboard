@@ -60,6 +60,7 @@ class NovaInputMethodService : InputMethodService() {
     private var backspaceWordsDeleted = 0
     private var aiPanelMode = ""
     private var aiSourceText = ""
+    private var aiReplaceLength = 0
     private var aiResultText = ""
     private var aiBusy = false
     private var aiQuestion = ""
@@ -415,7 +416,8 @@ class NovaInputMethodService : InputMethodService() {
         aiSourceText = if (selected.isNotBlank()) selected else if (action == "grammar") {
             val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf('\n'))
             before.substring(boundary + 1).trim()
-        } else before.trim()
+        } else if (action == "translate") before.trim() else ""
+        aiReplaceLength = if (selected.isNotBlank()) selected.length else if (action == "ask") 0 else aiSourceText.length
         aiQuestion = ""
         aiResultText = ""
         aiPanelMode = action
@@ -527,11 +529,15 @@ class NovaInputMethodService : InputMethodService() {
     private fun applyAiResult() {
         if (aiResultText.isBlank()) return
         val ic = currentInputConnection ?: return
-        if (aiPanelMode == "ask") ic.commitText(aiResultText, 1)
-        else ic.commitText(aiResultText, 1)
+        if (aiPanelMode != "ask" && aiReplaceLength > 0) {
+            val selected = runCatching { ic.getSelectedText(0)?.length ?: 0 }.getOrDefault(0)
+            if (selected == 0) ic.deleteSurroundingText(aiReplaceLength, 0)
+        }
+        ic.commitText(aiResultText, 1)
         aiPanelMode = ""
         aiResultText = ""
         aiSourceText = ""
+        aiReplaceLength = 0
         moreVisible = false
         setInputView(buildKeyboard())
     }
