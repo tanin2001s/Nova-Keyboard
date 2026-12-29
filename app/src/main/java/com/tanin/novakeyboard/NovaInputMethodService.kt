@@ -584,7 +584,7 @@ class NovaInputMethodService : InputMethodService() {
         clipboardHistory.add(0, text)
         while (clipboardHistory.size > 10) clipboardHistory.removeAt(clipboardHistory.lastIndex)
         persistClipboardHistory()
-        if (clipboardVisible && inputView != null) setInputView(buildKeyboard())
+        if (clipboardVisible) setInputView(buildKeyboard())
     }
 
     private fun loadClipboardHistory() {
