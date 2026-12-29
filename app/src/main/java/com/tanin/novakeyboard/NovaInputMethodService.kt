@@ -65,7 +65,7 @@ class NovaInputMethodService : InputMethodService() {
     )
     private var themeIndex = 0
     private var keyboardHeight = 90
-    private var numberRowEnabled = true
+    private var numberRowEnabled = false
     private var longPressSymbolsEnabled = true
     private var autoCorrectEnabled = true
     private var hapticEnabled = false
@@ -80,6 +80,7 @@ class NovaInputMethodService : InputMethodService() {
         'z' to "*", 'x' to "\"", 'c' to "'", 'v' to ":", 'b' to ";",
         'n' to "!", 'm' to "?"
     )
+    private val numberHints = mapOf('q' to "1", 'w' to "2", 'e' to "3", 'r' to "4", 't' to "5", 'y' to "6", 'u' to "7", 'i' to "8", 'o' to "9", 'p' to "0")
     private val shiftedSymbols = mapOf(
         '1' to "!", '2' to "@", '3' to "#", '4' to "$", '5' to "%",
         '6' to "^", '7' to "&", '8' to "*", '9' to "(", '0' to ")"
@@ -220,7 +221,7 @@ class NovaInputMethodService : InputMethodService() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         themeIndex = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
         keyboardHeight = prefs.getInt("keyboard_height", 95).coerceIn(75, 115)
-        numberRowEnabled = prefs.getBoolean("number_row", true)
+        numberRowEnabled = prefs.getBoolean("number_row", false)
         longPressSymbolsEnabled = prefs.getBoolean("long_press_symbols", true)
         autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
         hapticEnabled = prefs.getBoolean("haptic", false)
@@ -266,7 +267,7 @@ class NovaInputMethodService : InputMethodService() {
             setTextColor(palette.accent)
             setPadding(dp(7), 0, dp(4), 0)
         }
-        toolbar.addView(modeStatus, LinearLayout.LayoutParams(0, keyDp(29), 1f))
+        toolbar.addView(modeStatus, LinearLayout.LayoutParams(0, keyDp(38), 1f))
         toolbar.addView(toolbarIcon(R.drawable.ic_clipboard, "Clipboard") {
             clipboardVisible = !clipboardVisible
             emojiVisible = false
@@ -295,13 +296,12 @@ class NovaInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         root.addView(suggestionRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(30)
+            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(24)
         ))
         refreshSuggestionRow()
 
         if (numberRowEnabled && !symbolsPageIsActive()) {
-            root.addView(buildKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"), false, true),
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(27)))
+            // Gboard-style number hints are drawn on the QWERTY row; no separate number row.
         }
 
         val rows = when {
@@ -316,13 +316,13 @@ class NovaInputMethodService : InputMethodService() {
         rows.forEachIndexed { index, row ->
             val isLast = index == rows.lastIndex
             root.addView(
-                buildKeyRow(row, isLast),
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(if (isLast) 42 else 39))
+                buildKeyRow(row, isLast, rowIndex = index),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(if (isLast) 52 else 49))
             )
         }
 
         root.addView(buildBottomRow(), LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(41)
+            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(49)
         ))
         return root
     }
@@ -371,7 +371,7 @@ class NovaInputMethodService : InputMethodService() {
             "Clear clips" to { clipboardHistory.clear(); persistClipboardHistory(); setInputView(buildKeyboard()) }
         ).forEach { (label, action) ->
             strip.addView(keyView(label, 11f, action), LinearLayout.LayoutParams(0, keyDp(36), 1f).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
+                setMargins(dp(2), dp(3), dp(2), dp(3))
             })
         }
         return strip
@@ -428,10 +428,11 @@ class NovaInputMethodService : InputMethodService() {
         return scroller
     }
 
-    private fun buildKeyRow(codes: List<String>, isLast: Boolean, compact: Boolean = false): View {
+    private fun buildKeyRow(codes: List<String>, isLast: Boolean, compact: Boolean = false, rowIndex: Int = 0): View {
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            if (rowIndex == 1) setPadding(dp(18), 0, dp(18), 0)
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
@@ -454,12 +455,13 @@ class NovaInputMethodService : InputMethodService() {
                 }
                 val hint = symbolHints[code[0]]
                 if (hint != null && longPressSymbolsEnabled) applySymbolHint(textView, displayed, hint)
+                else if (rowIndex == 0 && mode == MODE_ENGLISH) applySymbolHint(textView, displayed, numberHints[code[0]] ?: "")
             }
             val weight = when {
                 code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
                 else -> 1f
             }
-            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 34), weight).apply {
+            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 43), weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
@@ -529,7 +531,7 @@ class NovaInputMethodService : InputMethodService() {
             }
             val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
             if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
-            row.addView(view, LinearLayout.LayoutParams(0, keyDp(37), weight).apply {
+            row.addView(view, LinearLayout.LayoutParams(0, keyDp(44), weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
@@ -624,6 +626,8 @@ class NovaInputMethodService : InputMethodService() {
             setTextColor(palette.foreground)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             background = roundedDrawable(palette.key)
+            elevation = dp(3).toFloat()
+            stateListAnimator = null
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
