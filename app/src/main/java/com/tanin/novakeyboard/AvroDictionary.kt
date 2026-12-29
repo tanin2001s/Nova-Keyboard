@@ -60,7 +60,7 @@ object AvroDictionary {
     // Pre-index every useful prefix once. A keystroke should not scan the
     // entire lexicon and allocate/sort a new list on the keyboard's hot path.
     private val prefixIndex: Map<String, List<String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        buildMap {
+        buildMap<String, List<String>> {
             entries.forEach { (roman, bangla) ->
                 for (length in 2..roman.length) {
                     val prefix = roman.substring(0, length)
