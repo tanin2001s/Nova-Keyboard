@@ -145,9 +145,9 @@ class NovaInputMethodService : InputMethodService() {
 
             val held = SystemClock.uptimeMillis() - backspaceDownAt
             val delay = when {
-                held > 1400L -> 55L
-                held > 850L -> 80L
-                else -> 125L
+                held > 1500L -> 75L
+                held > 900L -> 105L
+                else -> 155L
             }
             handler.postDelayed(this, delay)
         }
@@ -790,6 +790,11 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun backspace() {
         val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.length ?: 0
+        if (selected > 0) {
+            ic.commitText("", 1)
+            return
+        }
         when {
             mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
                 avroBuffer.deleteCharAt(avroBuffer.length - 1)
@@ -799,12 +804,21 @@ class NovaInputMethodService : InputMethodService() {
                 refreshSuggestionRow(converted)
             }
             mode == MODE_UNIJOY && uniJoyHasantaPending -> uniJoyHasantaPending = false
-            else -> ic.deleteSurroundingText(1, 0)
+            else -> {
+                if (Build.VERSION.SDK_INT >= 24) ic.deleteSurroundingTextInCodePoints(1, 0)
+                else ic.deleteSurroundingText(1, 0)
+            }
         }
     }
 
     private fun deleteWordBeforeCursor() {
         val ic = currentInputConnection ?: return
+        if ((ic.getSelectedText(0)?.length ?: 0) > 0) {
+            ic.commitText("", 1)
+            avroBuffer.setLength(0)
+            refreshSuggestionRow("")
+            return
+        }
         if (avroBuffer.isNotEmpty()) {
             ic.setComposingText("", 1)
             ic.finishComposingText()
@@ -813,12 +827,25 @@ class NovaInputMethodService : InputMethodService() {
         }
         val before = ic.getTextBeforeCursor(240, 0)?.toString().orEmpty()
         if (before.isEmpty()) return
-        var index = before.length - 1
-        while (index >= 0 && before[index].isWhitespace()) index--
-        while (index >= 0 && !before[index].isWhitespace()) index--
-        val deleteChars = before.length - (index + 1)
+        var index = before.length
+        // Remove trailing spaces, then the previous Unicode letter/number word.
+        while (index > 0) {
+            val cp = before.codePointBefore(index)
+            if (!Character.isWhitespace(cp)) break
+            index -= Character.charCount(cp)
+        }
+        val wordEnd = index
+        while (index > 0) {
+            val cp = before.codePointBefore(index)
+            if (!Character.isLetterOrDigit(cp) && cp != '_' && cp != '\'' && cp != 0x2019) break
+            index -= Character.charCount(cp)
+        }
+        if (index == wordEnd && index > 0) {
+            val cp = before.codePointBefore(index)
+            index -= Character.charCount(cp)
+        }
+        val deleteChars = before.length - index
         if (deleteChars > 0) ic.deleteSurroundingText(deleteChars, 0)
-        else ic.deleteSurroundingText(1, 0)
     }
 
     private fun finishComposition(ending: String = "") {
