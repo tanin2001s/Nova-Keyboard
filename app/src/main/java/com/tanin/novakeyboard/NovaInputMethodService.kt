@@ -24,6 +24,10 @@ class NovaInputMethodService : InputMethodService() {
     private var uniJoyHasantaPending = false
 
     private val modeNames = arrayOf("English", "Avro", "UniJoy")
+    private val shiftedSymbols = mapOf(
+        '1' to "!", '2' to "@", '3' to "#", '4' to "$", '5' to "%",
+        '6' to "^", '7' to "&", '8' to "*", '9' to "(", '0' to ")"
+    )
 
     companion object {
         private const val MODE_ENGLISH = 0
@@ -116,7 +120,7 @@ class NovaInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER
         }
         val bottomKeys = listOf(
-            if (symbols) "ABC" else "?123",
+            if (symbols) "ABC" else KEY_SYMBOLS,
             ",", "🌐", KEY_SPACE, ".", KEY_ENTER
         )
         bottomKeys.forEach { code ->
@@ -168,12 +172,16 @@ class NovaInputMethodService : InputMethodService() {
             KEY_SHIFT -> "⇧"
             KEY_BACKSPACE -> "⌫"
             else -> {
-                val displayed = if (shift && code.length == 1 && code[0].isLetter()) {
-                    code.uppercase(Locale.ROOT)
-                } else code
-                if (!symbols && mode == MODE_UNIJOY && displayed.length == 1) {
-                    UniJoy.map(displayed[0])
-                } else displayed
+                if (symbols && shift && code.length == 1 && shiftedSymbols.containsKey(code[0])) {
+                    shiftedSymbols[code[0]] ?: code
+                } else {
+                    val displayed = if (shift && code.length == 1 && code[0].isLetter()) {
+                        code.uppercase(Locale.ROOT)
+                    } else code
+                    if (!symbols && mode == MODE_UNIJOY && displayed.length == 1) {
+                        UniJoy.map(displayed[0])
+                    } else displayed
+                }
             }
         }
     }
@@ -242,9 +250,11 @@ class NovaInputMethodService : InputMethodService() {
             }
         }
 
-        val typed = if (shift && code.length == 1 && code[0].isLetter()) {
-            code.uppercase(Locale.ROOT)
-        } else code
+        val typed = when {
+            symbols && shift && code.length == 1 -> shiftedSymbols[code[0]] ?: code
+            shift && code.length == 1 && code[0].isLetter() -> code.uppercase(Locale.ROOT)
+            else -> code
+        }
 
         if (!symbols && typed.length == 1 && typed[0].isLetter()) {
             when (mode) {
@@ -306,10 +316,11 @@ class NovaInputMethodService : InputMethodService() {
     private fun finishComposition(ending: String = "") {
         val ic = currentInputConnection ?: return
         if (avroBuffer.isNotEmpty()) {
-            ic.commitText(Avro.convert(this, avroBuffer.toString()) + ending, 1)
+            val rawText = avroBuffer.toString() + ending
+            ic.commitText(Avro.convert(this, rawText), 1)
             avroBuffer.setLength(0)
         } else if (ending.isNotEmpty()) {
-            ic.commitText(ending, 1)
+            ic.commitText(if (mode == MODE_AVRO) Avro.convert(this, ending) else ending, 1)
         }
         if (uniJoyHasantaPending) {
             ic.commitText("্", 1)
