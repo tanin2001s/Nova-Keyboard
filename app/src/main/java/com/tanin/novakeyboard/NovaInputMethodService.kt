@@ -190,6 +190,11 @@ class NovaInputMethodService : InputMethodService() {
         super.onCreate()
         loadPreferences()
         loadClipboardHistory()
+        // Warm the Avro parser off the UI thread so the first Bangla keystroke
+        // does not pay the JavaScript engine's initialisation cost.
+        Thread({
+            runCatching { Avro.convert(applicationContext, "a") }
+        }, "Nova-Avro-Warmup").start()
         clipboardManager.addPrimaryClipChangedListener(clipboardListener)
         val filter = IntentFilter(VoiceInputActivity.ACTION_VOICE_RESULT).apply { addAction(ACTION_SETTINGS_CHANGED) }
         if (Build.VERSION.SDK_INT >= 33) {
