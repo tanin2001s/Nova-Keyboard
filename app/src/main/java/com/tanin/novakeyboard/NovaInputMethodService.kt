@@ -863,7 +863,7 @@ class NovaInputMethodService : InputMethodService() {
         val wordEnd = index
         while (index > 0) {
             val cp = before.codePointBefore(index)
-            if (!Character.isLetterOrDigit(cp) && cp != '_' && cp != '\'' && cp != 0x2019) break
+            if (!Character.isLetterOrDigit(cp) && cp != '_'.code && cp != '\''.code && cp != 0x2019) break
             index -= Character.charCount(cp)
         }
         if (index == wordEnd && index > 0) {
