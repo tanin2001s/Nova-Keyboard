@@ -1,2 +1,38 @@
 package com.tanin.novakeyboard
-object Avro { private val map=linkedMapOf("kkh" to "ক্ষ","ng" to "ং","chh" to "ছ","kh" to "খ","gh" to "ঘ","ch" to "চ","jh" to "ঝ","th" to "থ","dh" to "ধ","ph" to "ফ","bh" to "ভ","sh" to "শ","aa" to "া","ii" to "ী","uu" to "ূ","oi" to "ৈ","ou" to "ৌ","a" to "অ","i" to "ই","u" to "উ","e" to "এ","o" to "ও","k" to "ক","g" to "গ","c" to "চ","j" to "জ","t" to "ত","d" to "দ","n" to "ন","p" to "প","f" to "ফ","b" to "ব","m" to "ম","r" to "র","l" to "ল","s" to "স","h" to "হ","y" to "য"); fun convert(input:String):String{var s=input.lowercase();map.forEach{(a,b)->s=s.replace(a,b)};return s} }
+
+import android.content.Context
+import org.mozilla.javascript.Context as RhinoContext
+import org.mozilla.javascript.Function
+import org.mozilla.javascript.Scriptable
+import org.mozilla.javascript.ScriptableObject
+
+/**
+ * Offline Avro phonetic conversion using the MPL-1.1-licensed parser bundled in assets.
+ */
+object Avro {
+    @Volatile private var scope: Scriptable? = null
+
+    @Synchronized
+    fun convert(context: Context, input: String): String {
+        if (input.isEmpty()) return ""
+        val cx = RhinoContext.enter()
+        try {
+            cx.optimizationLevel = -1
+            var scriptScope = scope
+            if (scriptScope == null) {
+                scriptScope = cx.initStandardObjects()
+                val source = context.applicationContext.assets.open("avro-lib-v1.1.4.min.js")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() }
+                cx.evaluateString(scriptScope, source, "avro-lib-v1.1.4.min.js", 1, null)
+                scope = scriptScope
+            }
+            val omicron = ScriptableObject.getProperty(scriptScope, "OmicronLab") as Scriptable
+            val avro = ScriptableObject.getProperty(omicron, "Avro") as Scriptable
+            val phonetic = ScriptableObject.getProperty(avro, "Phonetic") as Scriptable
+            val parse = ScriptableObject.getProperty(phonetic, "parse") as Function
+            return RhinoContext.toString(parse.call(cx, scriptScope, phonetic, arrayOf(input)))
+        } finally {
+            RhinoContext.exit()
+        }
+    }
+}
