@@ -10,6 +10,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
@@ -26,46 +29,90 @@ import kotlin.math.abs
 class NovaInputMethodService : InputMethodService() {
     private var mode = MODE_ENGLISH
     private var shift = false
-    private var symbols = false
+    private var symbolsPage = 0
     private var spaceDownX = 0f
+    private var spaceMoved = false
     private val avroBuffer = StringBuilder()
     private var uniJoyHasantaPending = false
     private var emojiVisible = false
     private var clipboardVisible = false
+    private var moreVisible = false
     private var suggestionRow: LinearLayout? = null
     private var receiverRegistered = false
     private val clipboardHistory = mutableListOf<String>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var backspacePressed = false
+    private var backspaceLongPressed = false
+    private var backspaceGestureHandled = false
+    private var backspaceDownX = 0f
+    private var backspaceDownAt = 0L
 
-    private data class Palette(val background: Int, val key: Int, val foreground: Int)
-
+    private data class Palette(val name: String, val background: Int, val key: Int, val foreground: Int, val accent: Int)
     private val palettes = listOf(
-        Palette(Color.rgb(25, 28, 34), Color.rgb(59, 65, 76), Color.WHITE),
-        Palette(Color.rgb(17, 37, 67), Color.rgb(37, 91, 145), Color.WHITE),
-        Palette(Color.rgb(238, 241, 246), Color.rgb(255, 255, 255), Color.rgb(27, 35, 46)),
-        Palette(Color.rgb(30, 24, 38), Color.rgb(83, 61, 100), Color.WHITE),
-        Palette(Color.rgb(20, 39, 34), Color.rgb(45, 83, 68), Color.WHITE)
+        Palette("Midnight", Color.rgb(23, 25, 31), Color.rgb(52, 57, 67), Color.WHITE, Color.rgb(111, 170, 255)),
+        Palette("Ocean", Color.rgb(14, 35, 57), Color.rgb(34, 75, 112), Color.WHITE, Color.rgb(113, 202, 255)),
+        Palette("Light", Color.rgb(235, 239, 245), Color.WHITE, Color.rgb(28, 35, 45), Color.rgb(48, 112, 190)),
+        Palette("Plum", Color.rgb(34, 26, 42), Color.rgb(76, 58, 91), Color.WHITE, Color.rgb(211, 159, 255)),
+        Palette("Forest", Color.rgb(19, 39, 33), Color.rgb(43, 76, 63), Color.WHITE, Color.rgb(117, 216, 160))
     )
     private var themeIndex = 0
+    private var keyboardHeight = 90
+    private var numberRowEnabled = true
+    private var longPressSymbolsEnabled = true
+    private var autoCorrectEnabled = true
+    private var hapticEnabled = false
     private val palette: Palette get() = palettes[themeIndex]
     private val modeNames = arrayOf("English", "Avro বাংলা", "UniJoy বাংলা")
-    private val shiftedSymbols = mapOf(
-        '1' to "!", '2' to "@", '3' to "#", '4' to "$", '5' to "%",
-        '6' to "^", '7' to "&", '8' to "*", '9' to "(", '0' to ")"
+
+    private val symbolHints = mapOf(
+        'q' to "1", 'w' to "2", 'e' to "3", 'r' to "4", 't' to "5",
+        'y' to "6", 'u' to "7", 'i' to "8", 'o' to "9", 'p' to "0",
+        'a' to "@", 's' to "#", 'd' to "$", 'f' to "%", 'g' to "&",
+        'h' to "-", 'j' to "+", 'k' to "(", 'l' to ")",
+        'z' to "*", 'x' to "\"", 'c' to "'", 'v' to ":", 'b' to ";",
+        'n' to "!", 'm' to "?"
     )
+    private val symbolPageOne = listOf(
+        listOf("1","2","3","4","5","6","7","8","9","0"),
+        listOf("@","#","$","%","&","-","+","(",")","/"),
+        listOf("=", "*", "\"", "'", ":", ";", "!", "?", KEY_BACKSPACE)
+    )
+    private val symbolPageTwo = listOf(
+        listOf("~","`","|","•","√","π","÷","×","¶","∆"),
+        listOf("£","€","¥","৳","¢","^","°","=","{","}"),
+        listOf("[","]","<",">","\\","_","©","®","™",KEY_BACKSPACE)
+    )
+
     private val englishCorrections = mapOf(
-        "teh" to "the", "adn" to "and", "dont" to "don't", "doesnt" to "doesn't",
-        "didnt" to "didn't", "cant" to "can't", "wont" to "won't", "isnt" to "isn't",
-        "im" to "I'm", "ive" to "I've", "youre" to "you're", "thier" to "their",
-        "recieve" to "receive", "becuase" to "because", "seperate" to "separate",
-        "definately" to "definitely", "occured" to "occurred", "goverment" to "government"
+        "teh" to "the", "adn" to "and", "thier" to "their", "recieve" to "receive",
+        "becuase" to "because", "seperate" to "separate", "definately" to "definitely",
+        "occured" to "occurred", "goverment" to "government", "enviroment" to "environment",
+        "wich" to "which", "whta" to "what", "taht" to "that", "waht" to "what",
+        "dont" to "don't", "doesnt" to "doesn't", "didnt" to "didn't", "cant" to "can't",
+        "wont" to "won't", "isnt" to "isn't", "wasnt" to "wasn't", "shouldnt" to "shouldn't",
+        "couldnt" to "couldn't", "wouldnt" to "wouldn't", "im" to "I'm", "ive" to "I've",
+        "ill" to "I'll", "id" to "I'd", "youre" to "you're", "theyre" to "they're",
+        "thats" to "that's", "whats" to "what's", "lets" to "let's", "didnt" to "didn't",
+        "becouse" to "because", "begining" to "beginning", "accomodate" to "accommodate",
+        "untill" to "until", "freind" to "friend", "acheive" to "achieve", "knowlege" to "knowledge"
     )
 
-    private val clipboardManager by lazy {
-        getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-    }
+    private val clipboardManager by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
+    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { rememberClipboard() }
 
-    private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
-        rememberClipboard()
+    private val deleteRepeat = object : Runnable {
+        override fun run() {
+            if (!backspacePressed || backspaceGestureHandled) return
+            backspaceLongPressed = true
+            backspace()
+            val held = SystemClock.uptimeMillis() - backspaceDownAt
+            val delay = when {
+                held > 1100L -> 32L
+                held > 600L -> 48L
+                else -> 85L
+            }
+            handler.postDelayed(this, delay)
+        }
     }
 
     private val voiceReceiver = object : BroadcastReceiver() {
@@ -86,17 +133,17 @@ class NovaInputMethodService : InputMethodService() {
         private const val KEY_SHIFT = "SHIFT"
         private const val KEY_BACKSPACE = "BACKSPACE"
         private const val KEY_SYMBOLS = "SYMBOLS"
-        private const val KEY_LANGUAGE = "LANGUAGE"
+        private const val KEY_SYMBOLS_MORE = "SYMBOLS_MORE"
         private const val KEY_SPACE = "SPACE"
         private const val KEY_ENTER = "ENTER"
+        private const val KEY_EMOJI = "EMOJI"
         private const val PREFS = "nova_keyboard"
         private const val HISTORY_KEY = "clipboard_history"
     }
 
     override fun onCreate() {
         super.onCreate()
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        themeIndex = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
+        loadPreferences()
         loadClipboardHistory()
         clipboardManager.addPrimaryClipChangedListener(clipboardListener)
         val filter = IntentFilter(VoiceInputActivity.ACTION_VOICE_RESULT)
@@ -110,12 +157,23 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(deleteRepeat)
         clipboardManager.removePrimaryClipChangedListener(clipboardListener)
         if (receiverRegistered) {
             unregisterReceiver(voiceReceiver)
             receiverRegistered = false
         }
         super.onDestroy()
+    }
+
+    private fun loadPreferences() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        themeIndex = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
+        keyboardHeight = prefs.getInt("keyboard_height", 90).coerceIn(75, 115)
+        numberRowEnabled = prefs.getBoolean("number_row", true)
+        longPressSymbolsEnabled = prefs.getBoolean("long_press_symbols", true)
+        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
+        hapticEnabled = prefs.getBoolean("haptic", false)
     }
 
     override fun onCreateInputView(): View = buildKeyboard()
@@ -136,104 +194,50 @@ class NovaInputMethodService : InputMethodService() {
         TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics
     ).toInt()
 
+    private fun keyDp(value: Int): Int = dp((value * keyboardHeight / 100f).toInt().coerceAtLeast(1))
+
     private fun buildKeyboard(): View {
+        loadPreferences()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(6), dp(5), dp(7))
+            setPadding(dp(4), dp(3), dp(4), dp(4))
             setBackgroundColor(palette.background)
         }
 
+        // Slim action strip: no redundant globe or oversized settings key.
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        toolbar.addView(
-            keyView("Nova · ${modeNames[mode]}") { cycleMode(1) },
-            LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(2), dp(2)) }
-        )
-        toolbar.addView(keyView("😀") {
-            emojiVisible = !emojiVisible
-            clipboardVisible = false
-            setInputView(buildKeyboard())
-        }, toolbarButtonParams())
-        toolbar.addView(keyView("📋") {
+        val modeStatus = TextView(this).apply {
+            text = modeNames[mode]
+            textSize = 11f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(palette.accent)
+            setPadding(dp(7), 0, dp(4), 0)
+        }
+        toolbar.addView(modeStatus, LinearLayout.LayoutParams(0, keyDp(29), 1f))
+        toolbar.addView(toolbarButton("▣", "Clipboard") {
             clipboardVisible = !clipboardVisible
             emojiVisible = false
+            moreVisible = false
             setInputView(buildKeyboard())
-        }, toolbarButtonParams())
-        toolbar.addView(keyView("🎙") { startVoiceInput() }, toolbarButtonParams())
-        toolbar.addView(keyView("🎨") {
-            themeIndex = (themeIndex + 1) % palettes.size
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt("theme", themeIndex).apply()
+        })
+        toolbar.addView(toolbarButton("●", "Voice typing") { startVoiceInput() })
+        toolbar.addView(toolbarButton("⋯", "More tools and settings") {
+            moreVisible = !moreVisible
+            clipboardVisible = false
+            emojiVisible = false
             setInputView(buildKeyboard())
-        }, toolbarButtonParams())
-        toolbar.addView(keyView("⚙") {
-            startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }, toolbarButtonParams())
+        })
         root.addView(toolbar)
 
-        if (clipboardVisible) {
-            val heading = TextView(this).apply {
-                text = "Recent clipboard · stored only on this device"
-                textSize = 11f
-                setTextColor(palette.foreground)
-                setPadding(dp(5), dp(4), dp(5), dp(2))
-            }
-            root.addView(heading)
-            val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            clipboardHistory.take(10).forEach { item ->
-                strip.addView(
-                    keyView(item.replace("\n", " ").take(24)) {
-                        finishComposition()
-                        currentInputConnection?.commitText(item, 1)
-                        clipboardVisible = false
-                        setInputView(buildKeyboard())
-                    },
-                    LinearLayout.LayoutParams(dp(92), dp(42)).apply {
-                        setMargins(dp(2), dp(2), dp(2), dp(2))
-                    }
-                )
-            }
-            if (clipboardHistory.isEmpty()) {
-                strip.addView(TextView(this).apply {
-                    text = "No copied text yet"
-                    textSize = 13f
-                    setTextColor(palette.foreground)
-                    gravity = Gravity.CENTER
-                }, LinearLayout.LayoutParams(dp(160), dp(42)))
-            }
-            strip.addView(keyView("Clear") {
-                clipboardHistory.clear()
-                persistClipboardHistory()
-                setInputView(buildKeyboard())
-            }, LinearLayout.LayoutParams(dp(64), dp(42)).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
-            })
-            scroller.addView(strip)
-            root.addView(scroller)
+        if (moreVisible) {
+            root.addView(buildMorePanel())
+        } else if (clipboardVisible) {
+            root.addView(buildClipboardPanel())
         } else if (emojiVisible) {
-            val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val strip = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            listOf("😀", "😂", "🥰", "😍", "😊", "😎", "😭", "🙏", "❤️", "👍", "🔥", "✨", "🎉", "🙂").forEach { emoji ->
-                strip.addView(
-                    keyView(emoji) {
-                        finishComposition()
-                        currentInputConnection?.commitText(emoji, 1)
-                        emojiVisible = false
-                        setInputView(buildKeyboard())
-                    },
-                    LinearLayout.LayoutParams(dp(44), dp(42)).apply {
-                        setMargins(dp(2), dp(2), dp(2), dp(2))
-                    }
-                )
-            }
-            scroller.addView(strip)
-            root.addView(scroller)
+            root.addView(buildEmojiPanel())
         }
 
         suggestionRow = LinearLayout(this).apply {
@@ -241,157 +245,307 @@ class NovaInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER_VERTICAL
         }
         root.addView(suggestionRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(38)
+            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(30)
         ))
         refreshSuggestionRow()
 
-        val letterRows = listOf(
-            listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
-            listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
-            listOf(KEY_SHIFT, "z", "x", "c", "v", "b", "n", "m", KEY_BACKSPACE)
-        )
-        val symbolRows = listOf(
-            listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
-            listOf("@", "#", "$", "&", "*", "-", "+", "(", ")"),
-            listOf(KEY_SHIFT, "%", "\"", "'", ";", ":", "!", "?", KEY_BACKSPACE)
-        )
-        val rows = if (symbols) symbolRows else letterRows
-
-        rows.forEach { row ->
-            val line = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            row.forEach { code ->
-                val weight = when (code) {
-                    KEY_SHIFT, KEY_BACKSPACE -> 1.45f
-                    else -> 1f
-                }
-                line.addView(
-                    keyView(keyLabel(code)) { press(code) },
-                    LinearLayout.LayoutParams(0, dp(47), weight).apply {
-                        setMargins(dp(2), dp(3), dp(2), dp(3))
-                    }
-                )
-            }
-            root.addView(line)
+        if (numberRowEnabled && !symbolsPageIsActive()) {
+            root.addView(buildKeyRow(listOf("1","2","3","4","5","6","7","8","9","0"), false),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(27)))
         }
 
-        val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val bottomKeys = listOf(
-            if (symbols) "ABC" else KEY_SYMBOLS,
-            ",", KEY_LANGUAGE, KEY_SPACE, ".", KEY_ENTER
-        )
-        bottomKeys.forEach { code ->
-            val label = when (code) {
-                KEY_SYMBOLS -> "?123"
-                KEY_SPACE -> modeNames[mode]
-                KEY_LANGUAGE -> "🌐"
-                KEY_ENTER -> "↵"
-                else -> code
-            }
-            val weight = when (code) {
-                KEY_SPACE -> 4.6f
-                KEY_SYMBOLS, "ABC", KEY_ENTER -> 1.35f
-                KEY_LANGUAGE -> 1.1f
-                else -> 0.9f
-            }
-            val view = keyView(label) { press(code) }
-            if (code == KEY_SPACE) {
-                view.setOnTouchListener { _, event ->
-                    when (event.action) {
-                        MotionEvent.ACTION_DOWN -> {
-                            spaceDownX = event.rawX
-                            true
-                        }
-                        MotionEvent.ACTION_UP -> {
-                            val delta = event.rawX - spaceDownX
-                            if (abs(delta) > dp(35)) {
-                                cycleMode(if (delta > 0) 1 else -1)
-                            } else {
-                                press(KEY_SPACE)
-                            }
-                            true
-                        }
-                        MotionEvent.ACTION_CANCEL -> true
-                        else -> true
-                    }
-                }
-            }
-            bottom.addView(
-                view,
-                LinearLayout.LayoutParams(0, dp(48), weight).apply {
-                    setMargins(dp(2), dp(3), dp(2), dp(3))
-                }
+        val rows = when {
+            symbolsPage == 1 -> symbolPageOne
+            symbolsPage == 2 -> symbolPageTwo
+            else -> listOf(
+                listOf("q","w","e","r","t","y","u","i","o","p"),
+                listOf("a","s","d","f","g","h","j","k","l"),
+                listOf(KEY_SHIFT,"z","x","c","v","b","n","m",KEY_BACKSPACE)
             )
         }
-        root.addView(bottom)
+        rows.forEachIndexed { index, row ->
+            val isLast = index == rows.lastIndex
+            root.addView(
+                buildKeyRow(row, isLast),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(if (isLast) 42 else 39))
+            )
+        }
+
+        root.addView(buildBottomRow(), LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(41)
+        ))
         return root
     }
 
-    private fun toolbarButtonParams() = LinearLayout.LayoutParams(dp(36), dp(38)).apply {
-        setMargins(dp(1), 0, dp(1), dp(2))
-    }
+    private fun symbolsPageIsActive() = symbolsPage != 0
 
-    private fun keyLabel(code: String): String {
-        return when (code) {
-            KEY_SHIFT -> "⇧"
-            KEY_BACKSPACE -> "⌫"
-            else -> {
-                if (symbols && shift && code.length == 1 && shiftedSymbols.containsKey(code[0])) {
-                    shiftedSymbols[code[0]] ?: code
-                } else {
-                    val displayed = if (shift && code.length == 1 && code[0].isLetter()) {
-                        code.uppercase(Locale.ROOT)
-                    } else code
-                    if (!symbols && mode == MODE_UNIJOY && displayed.length == 1) {
-                        UniJoy.map(displayed[0])
-                    } else displayed
-                }
+    private fun toolbarButton(glyph: String, description: String, action: () -> Unit): View {
+        return TextView(this).apply {
+            text = glyph
+            contentDescription = description
+            textSize = 19f
+            gravity = Gravity.CENTER
+            setTextColor(palette.foreground)
+            background = roundedDrawable(palette.key, 0.45f)
+            isClickable = true
+            setOnClickListener {
+                performHapticFeedbackIfEnabled()
+                action()
+            }
+            layoutParams = LinearLayout.LayoutParams(keyDp(34), keyDp(29)).apply {
+                setMargins(dp(2), 0, dp(2), dp(2))
             }
         }
     }
 
-    private fun keyView(label: String, action: () -> Unit): TextView {
+    private fun buildMorePanel(): View {
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf(
+            "Settings" to { startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
+            "Themes" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) },
+            "Clear clipboard" to { clipboardHistory.clear(); persistClipboardHistory(); setInputView(buildKeyboard()) }
+        ).forEach { (label, action) ->
+            strip.addView(keyView(label, 11f, action), LinearLayout.LayoutParams(0, keyDp(36), 1f).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            })
+        }
+        return strip
+    }
+
+    private fun buildClipboardPanel(): View {
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        outer.addView(TextView(this).apply {
+            text = "Recent clipboard · kept on this device"
+            textSize = 10f
+            setTextColor(palette.foreground)
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+        })
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        clipboardHistory.take(10).forEach { item ->
+            strip.addView(keyView(item.replace("\n", " ").take(22), 11f) {
+                finishComposition()
+                currentInputConnection?.commitText(item, 1)
+                clipboardVisible = false
+                setInputView(buildKeyboard())
+            }, LinearLayout.LayoutParams(dp(92), keyDp(37)).apply { setMargins(dp(2), 0, dp(2), 0) })
+        }
+        if (clipboardHistory.isEmpty()) {
+            strip.addView(TextView(this).apply {
+                text = "No copied text yet"
+                textSize = 11f
+                setTextColor(palette.foreground)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(150), keyDp(37)))
+        }
+        strip.addView(keyView("Clear", 11f) {
+            clipboardHistory.clear()
+            persistClipboardHistory()
+            setInputView(buildKeyboard())
+        }, LinearLayout.LayoutParams(dp(60), keyDp(37)))
+        scroller.addView(strip)
+        outer.addView(scroller)
+        return outer
+    }
+
+    private fun buildEmojiPanel(): View {
+        val scroller = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("😀","😂","🥰","😍","😊","😎","😭","🙏","❤️","👍","🔥","✨","🎉","🙂","😉","🤔","✅","🎯").forEach { emoji ->
+            strip.addView(keyView(emoji) {
+                finishComposition()
+                currentInputConnection?.commitText(emoji, 1)
+                emojiVisible = false
+                setInputView(buildKeyboard())
+            }, LinearLayout.LayoutParams(keyDp(39), keyDp(37)).apply { setMargins(dp(1), 0, dp(1), 0) })
+        }
+        scroller.addView(strip)
+        return scroller
+    }
+
+    private fun buildKeyRow(codes: List<String>, isLast: Boolean): View {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        codes.forEach { code ->
+            val special = code == KEY_SHIFT || code == KEY_BACKSPACE
+            val view = keyView(keyLabel(code), 17f) {
+                performHapticFeedbackIfEnabled()
+                press(code)
+            }
+            if (code == KEY_BACKSPACE) attachBackspaceGestures(view)
+            if (!special && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
+                if (longPressSymbolsEnabled) {
+                    view.setOnLongClickListener {
+                        performHapticFeedbackIfEnabled()
+                        finishComposition()
+                        currentInputConnection?.commitText(symbolHints[code[0]] ?: "", 1)
+                        true
+                    }
+                }
+                if (mode == MODE_UNIJOY) view.text = UniJoy.map(code[0])
+            }
+            val weight = when {
+                code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
+                else -> 1f
+            }
+            line.addView(view, LinearLayout.LayoutParams(0, keyDp(34), weight).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            })
+        }
+        return line
+    }
+
+    private fun attachBackspaceGestures(view: TextView) {
+        view.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    backspacePressed = true
+                    backspaceLongPressed = false
+                    backspaceGestureHandled = false
+                    backspaceDownX = event.rawX
+                    backspaceDownAt = SystemClock.uptimeMillis()
+                    handler.removeCallbacks(deleteRepeat)
+                    handler.postDelayed(deleteRepeat, 360L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val delta = event.rawX - backspaceDownX
+                    if (delta < -dp(26) && !backspaceGestureHandled) {
+                        backspaceGestureHandled = true
+                        backspacePressed = false
+                        handler.removeCallbacks(deleteRepeat)
+                        deleteWordBeforeCursor()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    backspacePressed = false
+                    handler.removeCallbacks(deleteRepeat)
+                    if (event.action == MotionEvent.ACTION_UP && !backspaceLongPressed && !backspaceGestureHandled) {
+                        performHapticFeedbackIfEnabled()
+                        backspace()
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
+    private fun buildBottomRow(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val keys = listOf(KEY_SYMBOLS, KEY_EMOJI, ",", KEY_SPACE, ".", KEY_ENTER)
+        keys.forEach { code ->
+            val label = when (code) {
+                KEY_SYMBOLS -> if (symbolsPage == 0) "?123" else if (symbolsPage == 1) "=\\<" else "ABC"
+                KEY_EMOJI -> "☺"
+                KEY_SPACE -> when (mode) { MODE_ENGLISH -> "English"; MODE_AVRO -> "Avro"; else -> "UniJoy" }
+                KEY_ENTER -> enterLabel()
+                else -> code
+            }
+            val weight = when (code) {
+                KEY_SPACE -> 4.5f
+                KEY_SYMBOLS, KEY_ENTER -> 1.3f
+                KEY_EMOJI -> 1.05f
+                else -> 0.8f
+            }
+            val view = keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
+            if (code == KEY_SPACE) attachSpaceGestures(view)
+            row.addView(view, LinearLayout.LayoutParams(0, keyDp(37), weight).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
+            })
+        }
+        return row
+    }
+
+    private fun enterLabel(): String {
+        return when (currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)) {
+            EditorInfo.IME_ACTION_GO -> "Go"
+            EditorInfo.IME_ACTION_SEARCH -> "⌕"
+            EditorInfo.IME_ACTION_SEND -> "➤"
+            EditorInfo.IME_ACTION_NEXT -> "→"
+            EditorInfo.IME_ACTION_DONE -> "✓"
+            else -> "↵"
+        }
+    }
+
+    private fun attachSpaceGestures(view: TextView) {
+        view.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    spaceDownX = event.rawX
+                    spaceMoved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (abs(event.rawX - spaceDownX) > dp(18)) spaceMoved = true
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val delta = event.rawX - spaceDownX
+                    if (abs(delta) > dp(35)) {
+                        cycleMode(if (delta > 0) 1 else -1)
+                    } else {
+                        press(KEY_SPACE)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+    }
+
+    private fun roundedDrawable(color: Int, radius: Float = 0.32f) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(9).toFloat()
+        alpha = (255 * radius).toInt().coerceIn(80, 255)
+    }
+
+    private fun keyView(label: String, size: Float = 17f, action: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            textSize = when {
-                label.length > 12 -> 11f
-                label.length > 3 -> 13f
-                else -> 17f
-            }
+            textSize = size
             gravity = Gravity.CENTER
             setTextColor(palette.foreground)
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(palette.key)
-                cornerRadius = dp(9).toFloat()
-            }
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            background = roundedDrawable(palette.key)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
     }
 
-    private fun refreshSuggestionRow() {
+    private fun refreshSuggestionRow(avroPreview: String? = null) {
         val row = suggestionRow ?: return
         row.removeAllViews()
-        val suggestions = if (mode == MODE_AVRO && avroBuffer.isNotEmpty()) {
-            val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault("")
-            (listOf(converted) + AvroDictionary.suggest(avroBuffer.toString()))
-                .filter { it.isNotBlank() }.distinct().take(5)
-        } else emptyList()
-        row.visibility = if (suggestions.isEmpty()) View.INVISIBLE else View.VISIBLE
+        val suggestions = when {
+            mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
+                val converted = avroPreview ?: runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault("")
+                (listOf(converted) + AvroDictionary.suggest(avroBuffer.toString()))
+                    .filter { it.isNotBlank() }.distinct().take(4)
+            }
+            mode == MODE_ENGLISH -> listOf("✓", "✎").take(0)
+            else -> emptyList()
+        }
+        if (suggestions.isEmpty()) {
+            row.visibility = View.INVISIBLE
+            return
+        }
+        row.visibility = View.VISIBLE
         suggestions.forEach { candidate ->
-            row.addView(
-                keyView(candidate) { commitAvroCandidate(candidate) },
-                LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+            row.addView(keyView(candidate, 13f) { commitAvroCandidate(candidate) },
+                LinearLayout.LayoutParams(0, keyDp(27), 1f).apply {
                     setMargins(dp(2), dp(1), dp(2), dp(1))
-                }
-            )
+                })
         }
     }
 
@@ -399,31 +553,24 @@ class NovaInputMethodService : InputMethodService() {
         val ic = currentInputConnection ?: return
         ic.commitText(candidate, 1)
         avroBuffer.setLength(0)
-        suggestionRow?.let { refreshSuggestionRow() }
+        refreshSuggestionRow()
     }
 
     private fun press(code: String) {
         val ic = currentInputConnection ?: return
         when (code) {
-            KEY_SHIFT -> {
-                shift = !shift
-                setInputView(buildKeyboard())
-                return
-            }
+            KEY_SHIFT -> { shift = !shift; setInputView(buildKeyboard()); return }
             KEY_SYMBOLS -> {
-                symbols = true
+                symbolsPage = when (symbolsPage) { 0 -> 1; 1 -> 2; else -> 0 }
                 shift = false
                 setInputView(buildKeyboard())
                 return
             }
-            "ABC" -> {
-                symbols = false
-                shift = false
+            KEY_EMOJI -> {
+                emojiVisible = !emojiVisible
+                clipboardVisible = false
+                moreVisible = false
                 setInputView(buildKeyboard())
-                return
-            }
-            KEY_LANGUAGE -> {
-                cycleMode(1)
                 return
             }
             KEY_SPACE -> {
@@ -431,39 +578,39 @@ class NovaInputMethodService : InputMethodService() {
                 shift = false
                 return
             }
-            KEY_BACKSPACE -> {
-                backspace()
-                return
-            }
+            KEY_BACKSPACE -> { backspace(); return }
             KEY_ENTER -> {
                 finishComposition()
                 val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
                     ?: EditorInfo.IME_ACTION_NONE
                 if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
                     ic.commitText("\n", 1)
-                } else {
-                    ic.performEditorAction(action)
-                }
+                } else ic.performEditorAction(action)
                 shift = false
                 return
             }
         }
 
-        val typed = when {
-            symbols && shift && code.length == 1 -> shiftedSymbols[code[0]] ?: code
-            shift && code.length == 1 && code[0].isLetter() -> code.uppercase(Locale.ROOT)
-            else -> code
+        if (code == KEY_SYMBOLS_MORE) {
+            symbolsPage = 2
+            setInputView(buildKeyboard())
+            return
+        }
+        if (code == "ABC") {
+            symbolsPage = 0
+            shift = false
+            setInputView(buildKeyboard())
+            return
         }
 
-        if (!symbols && typed.length == 1 && typed[0].isLetter()) {
+        val typed = if (shift && code.length == 1 && code[0].isLetter()) code.uppercase(Locale.ROOT) else code
+        if (symbolsPage == 0 && typed.length == 1 && typed[0].isLetter()) {
             when (mode) {
                 MODE_AVRO -> typeAvro(typed)
                 MODE_UNIJOY -> typeUniJoy(typed[0])
-                else -> ic.commitText(typed, 1)
+                else -> ic.commitText(englishCaseAdjusted(typed), 1)
             }
-        } else {
-            finishComposition(typed)
-        }
+        } else finishComposition(typed)
 
         if (shift) {
             shift = false
@@ -471,32 +618,31 @@ class NovaInputMethodService : InputMethodService() {
         }
     }
 
+    private fun englishCaseAdjusted(value: String): String {
+        if (value.isEmpty() || value.length != 1) return value
+        val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString().orEmpty()
+        val shouldCap = before.isEmpty() || before.endsWith(". ") || before.endsWith("! ") || before.endsWith("? ") || before.endsWith("\n")
+        return if (shouldCap && value[0].isLowerCase()) value.uppercase(Locale.ROOT) else value
+    }
+
     private fun typeAvro(value: String) {
         val ic = currentInputConnection ?: return
         avroBuffer.append(value.lowercase(Locale.ROOT))
         val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault(avroBuffer.toString())
         ic.setComposingText(converted, 1)
-        refreshSuggestionRow()
+        refreshSuggestionRow(converted)
     }
 
     private fun typeUniJoy(key: Char) {
         val ic = currentInputConnection ?: return
         if (uniJoyHasantaPending) {
-            if (UniJoy.isVowelSignKey(key)) {
-                ic.commitText(UniJoy.independentVowel(key), 1)
-            } else if (key == 'g') {
-                ic.commitText("্‌", 1)
-            } else {
-                ic.commitText("্" + UniJoy.map(key), 1)
-            }
+            if (UniJoy.isVowelSignKey(key)) ic.commitText(UniJoy.independentVowel(key), 1)
+            else if (key == 'g') ic.commitText("্‌", 1)
+            else ic.commitText("্" + UniJoy.map(key), 1)
             uniJoyHasantaPending = false
             return
         }
-        if (key == 'g') {
-            uniJoyHasantaPending = true
-            return
-        }
-        ic.commitText(UniJoy.map(key), 1)
+        if (key == 'g') uniJoyHasantaPending = true else ic.commitText(UniJoy.map(key), 1)
     }
 
     private fun backspace() {
@@ -507,13 +653,23 @@ class NovaInputMethodService : InputMethodService() {
                 val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault("")
                 ic.setComposingText(converted, 1)
                 if (avroBuffer.isEmpty()) ic.finishComposingText()
-                refreshSuggestionRow()
+                refreshSuggestionRow(converted)
             }
-            mode == MODE_UNIJOY && uniJoyHasantaPending -> {
-                uniJoyHasantaPending = false
-            }
+            mode == MODE_UNIJOY && uniJoyHasantaPending -> uniJoyHasantaPending = false
             else -> ic.deleteSurroundingText(1, 0)
         }
+    }
+
+    private fun deleteWordBeforeCursor() {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(240, 0)?.toString().orEmpty()
+        if (before.isEmpty()) return
+        var index = before.length - 1
+        while (index >= 0 && before[index].isWhitespace()) index--
+        while (index >= 0 && !before[index].isWhitespace()) index--
+        val deleteChars = before.length - (index + 1)
+        if (deleteChars > 0) ic.deleteSurroundingText(deleteChars, 0)
+        else ic.deleteSurroundingText(1, 0)
     }
 
     private fun finishComposition(ending: String = "") {
@@ -524,8 +680,11 @@ class NovaInputMethodService : InputMethodService() {
             ic.commitText(converted + ending, 1)
             avroBuffer.setLength(0)
         } else if (ending.isNotEmpty()) {
-            if (mode == MODE_ENGLISH && ending == " ") {
+            if (mode == MODE_ENGLISH && autoCorrectEnabled && ending in listOf(" ", ".", ",", "!", "?", ";", ":")) {
                 commitEnglishWordCorrection()
+            }
+            if (mode == MODE_ENGLISH && ending == " ") {
+                ensureEnglishPunctuationSpacing()
             }
             ic.commitText(ending, 1)
         }
@@ -538,7 +697,7 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun commitEnglishWordCorrection() {
         val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
         val match = Regex("([A-Za-z']+)$").find(before) ?: return
         val original = match.groupValues[1]
         val correction = englishCorrections[original.lowercase(Locale.ROOT)] ?: return
@@ -549,29 +708,26 @@ class NovaInputMethodService : InputMethodService() {
         ic.commitText(replacement, 1)
     }
 
+    private fun ensureEnglishPunctuationSpacing() {
+        // Keep this hook reserved for deterministic spacing rules; do not rewrite user text speculatively.
+    }
+
+    private fun performHapticFeedbackIfEnabled() {
+        if (hapticEnabled) currentInputView?.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     private fun startVoiceInput() {
         finishComposition()
         clipboardVisible = false
         emojiVisible = false
+        moreVisible = false
         val language = if (mode == MODE_ENGLISH) "en-US" else "bn-BD"
         try {
-            startActivity(
-                Intent(this, VoiceInputActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(VoiceInputActivity.EXTRA_LANGUAGE, language)
-            )
+            startActivity(Intent(this, VoiceInputActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(VoiceInputActivity.EXTRA_LANGUAGE, language))
         } catch (_: Exception) {
             Toast.makeText(this, "Voice typing is unavailable.", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun pasteClipboard() {
-        val clip = clipboardManager.primaryClip ?: return
-        if (clip.itemCount < 1) return
-        val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
-        if (text.isNotEmpty()) {
-            finishComposition()
-            currentInputConnection?.commitText(text, 1)
         }
     }
 
@@ -602,14 +758,18 @@ class NovaInputMethodService : InputMethodService() {
     private fun persistClipboardHistory() {
         val array = JSONArray()
         clipboardHistory.forEach { array.put(it) }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-            .putString(HISTORY_KEY, array.toString()).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY_KEY, array.toString()).apply()
+    }
+
+    private fun saveTheme() {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt("theme", themeIndex).apply()
     }
 
     private fun cycleMode(direction: Int) {
         finishComposition()
         mode = (mode + direction + modeNames.size) % modeNames.size
         shift = false
+        symbolsPage = 0
         setInputView(buildKeyboard())
     }
 }
