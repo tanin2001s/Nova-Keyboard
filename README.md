@@ -10,7 +10,7 @@ https://github.com/tanin2001s/Nova-Keyboard/releases/latest/download/Nova-Keyboa
 
 GitHub Actions artifacts are ZIP files. Use the GitHub Release asset above when you need the APK itself.
 
-## Included in version 1.4
+## Included in version 1.5
 
 - Native Android InputMethodService keyboard.
 - English QWERTY, offline Avro phonetic Bangla and UniJoy Unicode.
@@ -19,7 +19,7 @@ GitHub Actions artifacts are ZIP files. Use the GitHub Release asset above when 
 - Two-page punctuation and special-symbol keyboard, plus long-press symbol hints on letters.
 - Faster Avro candidate strip with an offline lexicon and typo-tolerant matching.
 - English live spelling suggestions and automatic fixes for common typos.
-- Press-and-hold backspace repeat and swipe-left word deletion.
+- Gboard-style press-and-hold backspace deletes whole words, accelerating while held; swipe-left also deletes words.
 - Clipboard history (up to 10 text items), emoji picker and voice typing through the device speech provider.
 - Five local themes and settings for height, number row, symbol hints, spelling correction and haptics.
 - Offline Quick Fix tool for a small set of spelling and basic grammar rules.
