@@ -15,7 +15,6 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.SuperscriptSpan
 import android.inputmethodservice.InputMethodService
-import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -25,14 +24,17 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
-import java.net.URLEncoder
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.abs
 
 class NovaInputMethodService : InputMethodService() {
@@ -56,6 +58,11 @@ class NovaInputMethodService : InputMethodService() {
     private var backspaceDownX = 0f
     private var backspaceDownAt = 0L
     private var backspaceWordsDeleted = 0
+    private var aiPanelMode = ""
+    private var aiSourceText = ""
+    private var aiResultText = ""
+    private var aiBusy = false
+    private var aiQuestion = ""
 
     private data class Palette(val name: String, val background: Int, val key: Int, val foreground: Int, val accent: Int)
     private val palettes = listOf(
@@ -73,6 +80,7 @@ class NovaInputMethodService : InputMethodService() {
     private var hapticEnabled = false
     private val palette: Palette get() = palettes[themeIndex]
     private val modeNames = arrayOf("English", "Avro বাংলা", "UniJoy বাংলা")
+    private val NOVA_CLIENT_TOKEN = "nova-personal-client-2026-12-v1"
 
     private val symbolHints = mapOf(
         'q' to "1", 'w' to "2", 'e' to "3", 'r' to "4", 't' to "5",
@@ -132,6 +140,8 @@ class NovaInputMethodService : InputMethodService() {
 
     private val clipboardManager by lazy { getSystemService(CLIPBOARD_SERVICE) as ClipboardManager }
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener { rememberClipboard() }
+
+    private val suggestionRefresh = Runnable { refreshSuggestionRow() }
 
     private val deleteRepeat = object : Runnable {
         override fun run() {
@@ -211,6 +221,7 @@ class NovaInputMethodService : InputMethodService() {
 
     override fun onDestroy() {
         handler.removeCallbacks(deleteRepeat)
+        handler.removeCallbacks(suggestionRefresh)
         clipboardManager.removePrimaryClipChangedListener(clipboardListener)
         if (receiverRegistered) {
             unregisterReceiver(voiceReceiver)
@@ -379,26 +390,150 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun buildMorePanel(): View {
-        val strip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         listOf(
-            "Grammar Fix" to { runTextAssistant() },
-            "AI Ask" to { openExternalTextTool(false) },
-            "Live Translate" to { openExternalTextTool(true) },
+            "Grammar" to { openAiPanel("grammar") },
+            "AI Ask" to { openAiPanel("ask") },
+            "Translate" to { openAiPanel("translate") },
             "Settings" to { startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
-            "Theme" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) },
-            "Clear clips" to { clipboardHistory.clear(); persistClipboardHistory(); setInputView(buildKeyboard()) }
+            "Theme" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) }
         ).forEach { (label, action) ->
-            strip.addView(keyView(label, 10f, action), LinearLayout.LayoutParams(dp(82), keyDp(42)).apply {
-                setMargins(dp(3), dp(2), dp(3), dp(2))
+            strip.addView(keyView(label, 10f, action), LinearLayout.LayoutParams(0, keyDp(38), 1f).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
-        return HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(strip)
+        outer.addView(strip)
+        if (aiPanelMode.isNotEmpty()) outer.addView(buildAiPanelContent())
+        return outer
+    }
+
+    private fun openAiPanel(action: String) {
+        val ic = currentInputConnection
+        val selected = runCatching { ic?.getSelectedText(0)?.toString().orEmpty() }.getOrDefault("")
+        val before = if (selected.isBlank()) runCatching { ic?.getTextBeforeCursor(500, 0)?.toString().orEmpty() }.getOrDefault("") else ""
+        aiSourceText = if (selected.isNotBlank()) selected else if (action == "grammar") {
+            val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf('\n'))
+            before.substring(boundary + 1).trim()
+        } else before.trim()
+        aiQuestion = ""
+        aiResultText = ""
+        aiPanelMode = action
+        aiBusy = false
+        setInputView(buildKeyboard())
+    }
+
+    private fun buildAiPanelContent(): View {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(5), dp(8), dp(7))
+            background = roundedDrawable(palette.key, 14f)
         }
+        val heading = when (aiPanelMode) {
+            "grammar" -> "✦ Grammar Fix"
+            "translate" -> "文A  Live Translate"
+            else -> "✦ Nova AI Ask"
+        }
+        panel.addView(TextView(this).apply {
+            text = heading
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(palette.accent)
+        })
+        if (aiPanelMode == "ask") {
+            val question = EditText(this).apply {
+                setText(aiQuestion)
+                hint = "Ask Nova AI…"
+                textSize = 13f
+                setTextColor(palette.foreground)
+                setHintTextColor(palette.foreground and 0x66FFFFFF)
+                setSingleLine(false)
+                maxLines = 2
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+                background = roundedDrawable(palette.background, 8f)
+            }
+            panel.addView(question, LinearLayout.LayoutParams(-1, keyDp(48)))
+            panel.addView(keyView(if (aiBusy) "Thinking…" else "Ask Nova", 12f) {
+                if (!aiBusy) {
+                    aiQuestion = question.text.toString().trim()
+                    if (aiQuestion.isNotBlank()) runAiRequest()
+                }
+            }, LinearLayout.LayoutParams(-1, keyDp(34)).apply { topMargin = dp(4) })
+        } else {
+            panel.addView(TextView(this).apply {
+                text = aiSourceText.ifBlank { "Select text in the app or type a sentence first." }
+                textSize = 12f
+                setTextColor(palette.foreground)
+                maxLines = 3
+                setPadding(0, dp(4), 0, dp(4))
+            })
+            val actionLabel = when (aiPanelMode) { "grammar" -> "Fix grammar"; else -> "Translate to " + if (mode == MODE_ENGLISH) "Bangla" else "English" }
+            panel.addView(keyView(if (aiBusy) "Working…" else actionLabel, 12f) {
+                if (!aiBusy && aiSourceText.isNotBlank()) runAiRequest()
+            }, LinearLayout.LayoutParams(-1, keyDp(34)))
+        }
+        if (aiResultText.isNotBlank()) {
+            panel.addView(TextView(this).apply {
+                text = aiResultText
+                textSize = 12f
+                setTextColor(palette.foreground)
+                setPadding(0, dp(5), 0, dp(5))
+            })
+            panel.addView(keyView("Apply result", 12f) { applyAiResult() }, LinearLayout.LayoutParams(-1, keyDp(34)))
+        }
+        if (aiBusy) panel.addView(TextView(this).apply {
+            text = "Connecting securely to Nova AI…"
+            textSize = 10f
+            setTextColor(palette.accent)
+        })
+        return panel
+    }
+
+    private fun runAiRequest() {
+        val action = aiPanelMode
+        val source = if (action == "ask") aiQuestion else aiSourceText
+        if (source.isBlank()) return
+        aiBusy = true
+        aiResultText = ""
+        setInputView(buildKeyboard())
+        Thread({
+            val result = runCatching {
+                val connection = (URL("https://nova-ai.current-affairs-bd-tanin.workers.dev/api").openConnection() as HttpURLConnection)
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 12000
+                connection.readTimeout = 35000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.setRequestProperty("X-Nova-Client", NOVA_CLIENT_TOKEN)
+                val body = JSONObject().put("action", action).put("text", source)
+                    .put("targetLanguage", if (mode == MODE_ENGLISH) "bn" else "en")
+                if (action == "ask") body.put("question", source)
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                val response = stream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                val json = JSONObject(response)
+                if (json.optBoolean("success")) json.optString("result")
+                else throw IllegalStateException(json.optString("error", "AI service unavailable"))
+            }.getOrElse { "Could not connect: ${it.message ?: "please try again"}" }
+            handler.post {
+                aiBusy = false
+                aiResultText = result
+                if (moreVisible && aiPanelMode == action) setInputView(buildKeyboard())
+            }
+        }, "Nova-AI-Request").start()
+    }
+
+    private fun applyAiResult() {
+        if (aiResultText.isBlank()) return
+        val ic = currentInputConnection ?: return
+        if (aiPanelMode == "ask") ic.commitText(aiResultText, 1)
+        else ic.commitText(aiResultText, 1)
+        aiPanelMode = ""
+        aiResultText = ""
+        aiSourceText = ""
+        moreVisible = false
+        setInputView(buildKeyboard())
     }
 
     private fun buildClipboardPanel(): View {
@@ -654,15 +789,16 @@ class NovaInputMethodService : InputMethodService() {
             stateListAnimator = null
             isClickable = true
             isFocusable = true
-            setOnTouchListener { v, event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(65).start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.animate().scaleX(1f).scaleY(1f).setDuration(90).start()
-                }
-                false
+            setOnClickListener {
+                if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                action()
             }
-            setOnClickListener { action() }
         }
+    }
+
+    private fun scheduleSuggestionRefresh() {
+        handler.removeCallbacks(suggestionRefresh)
+        handler.postDelayed(suggestionRefresh, 90L)
     }
 
     private fun refreshSuggestionRow(avroPreview: String? = null) {
@@ -774,7 +910,7 @@ class NovaInputMethodService : InputMethodService() {
                 MODE_UNIJOY -> typeUniJoy(typed[0])
                 else -> {
                     ic.commitText(englishCaseAdjusted(typed), 1)
-                    refreshSuggestionRow()
+                    scheduleSuggestionRefresh()
                 }
             }
         } else if (symbolsPage == 0 && mode == MODE_UNIJOY && typed.length == 1 && typed[0].isDigit()) {
@@ -932,62 +1068,7 @@ class NovaInputMethodService : InputMethodService() {
     }
 
 
-    private fun runTextAssistant() {
-        val ic = currentInputConnection ?: return
-        val selected = ic.getSelectedText(0)?.toString()
-        if (!selected.isNullOrBlank()) {
-            val corrected = OfflineTextAssistant.correct(selected)
-            ic.commitText(corrected, 1)
-            Toast.makeText(this, "Offline text cleanup applied", Toast.LENGTH_SHORT).show()
-            moreVisible = false
-            setInputView(buildKeyboard())
-            return
-        }
-        val before = ic.getTextBeforeCursor(320, 0)?.toString().orEmpty()
-        if (before.isBlank()) {
-            Toast.makeText(this, "Select text or type a sentence first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val boundary = maxOf(before.lastIndexOf('.'), before.lastIndexOf('!'), before.lastIndexOf('?'), before.lastIndexOf('\n'))
-        val leading = before.substring(boundary + 1).takeWhile { it.isWhitespace() }
-        val segment = before.substring(boundary + 1 + leading.length)
-        if (segment.isBlank()) {
-            Toast.makeText(this, "No sentence to clean up", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val corrected = OfflineTextAssistant.correct(segment)
-        ic.deleteSurroundingText(segment.length, 0)
-        ic.commitText(corrected, 1)
-        Toast.makeText(this, "Offline text cleanup applied", Toast.LENGTH_SHORT).show()
-        moreVisible = false
-        setInputView(buildKeyboard())
-    }
-
-    /**
-     * Explicitly sends selected/current text to free web tools only after a tap.
-     */
-    private fun openExternalTextTool(translate: Boolean) {
-        val ic = currentInputConnection ?: return
-        val selected = ic.getSelectedText(0)?.toString().orEmpty()
-        val text = if (selected.isNotBlank()) selected else
-            ic.getTextBeforeCursor(320, 0)?.toString().orEmpty().trim()
-        if (text.isBlank()) {
-            Toast.makeText(this, "Select text or type something first", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val encoded = URLEncoder.encode(text, "UTF-8")
-        val url = if (translate) {
-            val target = if (mode == MODE_ENGLISH) "bn" else "en"
-            "https://translate.google.com/?sl=auto&tl=$target&text=$encoded&op=translate"
-        } else {
-            "https://www.perplexity.ai/search?q=$encoded"
-        }
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (_: Exception) {
-            Toast.makeText(this, "No browser is available", Toast.LENGTH_LONG).show()
-        }
-    }
+    private fun runTextAssistant() = openAiPanel("grammar")
 
     private fun startVoiceInput() {
         finishComposition()
