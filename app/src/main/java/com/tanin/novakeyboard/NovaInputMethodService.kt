@@ -79,6 +79,10 @@ class NovaInputMethodService : InputMethodService() {
         'z' to "*", 'x' to "\"", 'c' to "'", 'v' to ":", 'b' to ";",
         'n' to "!", 'm' to "?"
     )
+    private val shiftedUniJoyNumbers = mapOf(
+        '1' to "!", '2' to "ঁ", '3' to "#", '4' to "৳", '5' to "%",
+        '6' to "ঃ", '7' to "ৎ", '8' to "*", '9' to "(", '0' to ")"
+    )
     private val symbolPageOne = listOf(
         listOf("1","2","3","4","5","6","7","8","9","0"),
         listOf("@","#","$","%","&","-","+","(",")","/"),
@@ -573,7 +577,12 @@ class NovaInputMethodService : InputMethodService() {
     private fun keyLabel(code: String): String = when (code) {
         KEY_SHIFT -> "⇧"
         KEY_BACKSPACE -> "⌫"
-        else -> if (shift && code.length == 1 && code[0].isLetter()) code.uppercase(Locale.ROOT) else code
+        else -> when {
+            shift && code.length == 1 && code[0].isDigit() ->
+                if (mode == MODE_UNIJOY) shiftedUniJoyNumbers[code[0]] ?: code else shiftedSymbols[code[0]] ?: code
+            shift && code.length == 1 && code[0].isLetter() -> code.uppercase(Locale.ROOT)
+            else -> code
+        }
     }
 
     private fun keyView(label: String, size: Float = 17f, action: () -> Unit): TextView {
@@ -685,7 +694,12 @@ class NovaInputMethodService : InputMethodService() {
             return
         }
 
-        val typed = if (shift && code.length == 1 && code[0].isLetter()) code.uppercase(Locale.ROOT) else code
+        val typed = when {
+            shift && code.length == 1 && code[0].isDigit() ->
+                if (mode == MODE_UNIJOY) shiftedUniJoyNumbers[code[0]] ?: code else shiftedSymbols[code[0]] ?: code
+            shift && code.length == 1 && code[0].isLetter() -> code.uppercase(Locale.ROOT)
+            else -> code
+        }
         if (symbolsPage == 0 && typed.length == 1 && typed[0].isLetter()) {
             when (mode) {
                 MODE_AVRO -> typeAvro(typed)
