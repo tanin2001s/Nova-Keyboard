@@ -1,6 +1,7 @@
 package com.tanin.novakeyboard
 
 import android.content.Intent
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -11,6 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
 import android.widget.TextView
 import kotlin.math.abs
 import java.util.Locale
@@ -22,6 +24,17 @@ class NovaInputMethodService : InputMethodService() {
     private var spaceDownX = 0f
     private val avroBuffer = StringBuilder()
     private var uniJoyHasantaPending = false
+
+    private data class Palette(val background: Int, val key: Int, val foreground: Int)
+
+    private val palettes = listOf(
+        Palette(Color.rgb(25, 28, 34), Color.rgb(59, 65, 76), Color.WHITE),
+        Palette(Color.rgb(17, 37, 67), Color.rgb(37, 91, 145), Color.WHITE),
+        Palette(Color.rgb(238, 241, 246), Color.rgb(255, 255, 255), Color.rgb(27, 35, 46))
+    )
+    private var themeIndex = 0
+    private var emojiVisible = false
+    private val palette: Palette get() = palettes[themeIndex]
 
     private val modeNames = arrayOf("English", "Avro", "UniJoy")
     private val shiftedSymbols = mapOf(
@@ -39,6 +52,12 @@ class NovaInputMethodService : InputMethodService() {
         private const val KEY_LANGUAGE = "LANGUAGE"
         private const val KEY_SPACE = "SPACE"
         private const val KEY_ENTER = "ENTER"
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        themeIndex = getSharedPreferences("nova_keyboard", MODE_PRIVATE)
+            .getInt("theme", 0).coerceIn(0, palettes.lastIndex)
     }
 
     override fun onCreateInputView(): View = buildKeyboard()
@@ -62,7 +81,7 @@ class NovaInputMethodService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(5), dp(6), dp(5), dp(7))
-            setBackgroundColor(Color.rgb(25, 28, 34))
+            setBackgroundColor(palette.background)
         }
 
         val toolbar = LinearLayout(this).apply {
@@ -74,13 +93,58 @@ class NovaInputMethodService : InputMethodService() {
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), 0, dp(2), dp(2)) }
         )
         toolbar.addView(
+            keyView("😀") {
+                emojiVisible = !emojiVisible
+                setInputView(buildKeyboard())
+            },
+            LinearLayout.LayoutParams(dp(40), dp(38)).apply { setMargins(dp(1), 0, dp(1), dp(2)) }
+        )
+        toolbar.addView(
+            keyView("📋") { pasteClipboard() },
+            LinearLayout.LayoutParams(dp(40), dp(38)).apply { setMargins(dp(1), 0, dp(1), dp(2)) }
+        )
+        toolbar.addView(
+            keyView("🎨") {
+                themeIndex = (themeIndex + 1) % palettes.size
+                getSharedPreferences("nova_keyboard", MODE_PRIVATE).edit()
+                    .putInt("theme", themeIndex).apply()
+                setInputView(buildKeyboard())
+            },
+            LinearLayout.LayoutParams(dp(40), dp(38)).apply { setMargins(dp(1), 0, dp(1), dp(2)) }
+        )
+        toolbar.addView(
             keyView("⚙") {
                 startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
-            LinearLayout.LayoutParams(dp(48), dp(38)).apply { setMargins(dp(2), 0, dp(2), dp(2)) }
+            LinearLayout.LayoutParams(dp(40), dp(38)).apply { setMargins(dp(1), 0, dp(1), dp(2)) }
         )
         root.addView(toolbar)
+
+        if (emojiVisible) {
+            val scroller = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+            }
+            val strip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            listOf("😀", "😂", "🥰", "😍", "😊", "😎", "😭", "🙏", "❤️", "👍", "🔥", "✨", "🎉", "🙂").forEach { emoji ->
+                strip.addView(
+                    keyView(emoji) {
+                        finishComposition()
+                        currentInputConnection?.commitText(emoji, 1)
+                        emojiVisible = false
+                        setInputView(buildKeyboard())
+                    },
+                    LinearLayout.LayoutParams(dp(44), dp(42)).apply {
+                        setMargins(dp(2), dp(2), dp(2), dp(2))
+                    }
+                )
+            }
+            scroller.addView(strip)
+            root.addView(scroller)
+        }
 
         val letterRows = listOf(
             listOf("q","w","e","r","t","y","u","i","o","p"),
@@ -191,10 +255,10 @@ class NovaInputMethodService : InputMethodService() {
             text = label
             textSize = if (label.length > 2) 13f else 17f
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(palette.foreground)
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(Color.rgb(59, 65, 76))
+                setColor(palette.key)
                 cornerRadius = dp(9).toFloat()
             }
             isClickable = true
@@ -325,6 +389,17 @@ class NovaInputMethodService : InputMethodService() {
         if (uniJoyHasantaPending) {
             ic.commitText("্", 1)
             uniJoyHasantaPending = false
+        }
+    }
+
+    private fun pasteClipboard() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip ?: return
+        if (clip.itemCount < 1) return
+        val text = clip.getItemAt(0).coerceToText(this)?.toString().orEmpty()
+        if (text.isNotEmpty()) {
+            finishComposition()
+            currentInputConnection?.commitText(text, 1)
         }
     }
 
