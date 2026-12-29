@@ -33,7 +33,7 @@ jobs:
           test -n "$APK"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novakeyboard' versionCode='6' versionName='1.5'"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novakeyboard' versionCode='7' versionName='1.6'"
           mkdir -p dist
           cp "$APK" dist/Nova-Keyboard.apk
           sha256sum dist/Nova-Keyboard.apk
@@ -48,8 +48,8 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nova-v1.5-build-${{ github.run_number }}
-          name: Nova Keyboard v1.5 (build ${{ github.run_number }})
+          tag_name: nova-v1.6-build-${{ github.run_number }}
+          name: Nova Keyboard v1.6 (build ${{ github.run_number }})
           body: |
             Personal-use Nova Keyboard APK.
             Download the attached APK file directly and install it on Android.
