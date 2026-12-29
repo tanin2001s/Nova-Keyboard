@@ -57,22 +57,39 @@ object AvroDictionary {
         "onnodike" to "অন্যদিকে", "proti" to "প্রতি", "shobcheye" to "সবচেয়ে"
     )
 
+    // Pre-index every useful prefix once. A keystroke should not scan the
+    // entire lexicon and allocate/sort a new list on the keyboard's hot path.
+    private val prefixIndex: Map<String, List<String>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        buildMap {
+            entries.forEach { (roman, bangla) ->
+                for (length in 2..roman.length) {
+                    val prefix = roman.substring(0, length)
+                    val list = get(prefix).orEmpty()
+                    if (bangla !in list) put(prefix, list + bangla)
+                }
+            }
+        }
+    }
+
     fun suggest(input: String, limit: Int = 4): List<String> {
         val query = input.trim().lowercase(Locale.ROOT)
         if (query.length < 2 || limit <= 0) return emptyList()
 
-        val ranked = entries.mapNotNull { entry ->
-            val roman = entry.first
-            val distance = when {
-                roman.startsWith(query) -> 0
-                query.length >= 3 && distanceAtMostOne(query, roman) -> 1
-                else -> return@mapNotNull null
-            }
-            Triple(roman, entry.second, distance)
-        }.sortedWith(compareBy<Triple<String, String, Int>> { it.third }
-            .thenBy { if (it.first == query) 0 else it.first.length })
+        val exact = prefixIndex[query].orEmpty().take(limit)
+        if (exact.size >= limit || query.length < 3) return exact
 
-        return ranked.asSequence().map { it.second }.distinct().take(limit).toList()
+        // Typo-tolerant alternatives are a fallback only when the direct
+        // prefix has too few results.
+        val extras = entries.asSequence()
+            .filter { it.first.length >= 3 && !it.first.startsWith(query) }
+            .filter { distanceAtMostOne(query, it.first) }
+            .sortedBy { it.first.length }
+            .map { it.second }
+            .filter { it !in exact }
+            .distinct()
+            .take(limit - exact.size)
+            .toList()
+        return exact + extras
     }
 
     private fun distanceAtMostOne(left: String, right: String): Boolean {
