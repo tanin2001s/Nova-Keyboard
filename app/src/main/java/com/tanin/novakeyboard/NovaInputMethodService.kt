@@ -33,6 +33,7 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.Executors
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.math.abs
@@ -52,6 +53,10 @@ class NovaInputMethodService : InputMethodService() {
     private var receiverRegistered = false
     private val clipboardHistory = mutableListOf<String>()
     private val handler = Handler(Looper.getMainLooper())
+    private val avroExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Nova-Avro-Worker").apply { priority = Thread.NORM_PRIORITY }
+    }
+    @Volatile private var avroGeneration = 0
     private var backspacePressed = false
     private var backspaceLongPressed = false
     private var backspaceGestureHandled = false
@@ -224,6 +229,8 @@ class NovaInputMethodService : InputMethodService() {
     override fun onDestroy() {
         handler.removeCallbacks(deleteRepeat)
         handler.removeCallbacks(suggestionRefresh)
+        avroGeneration++
+        avroExecutor.shutdownNow()
         clipboardManager.removePrimaryClipChangedListener(clipboardListener)
         if (receiverRegistered) {
             unregisterReceiver(voiceReceiver)
@@ -422,7 +429,7 @@ class NovaInputMethodService : InputMethodService() {
             "Theme" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) }
         ).forEach { (label, action) ->
             strip.addView(keyView(label, 10f, action), LinearLayout.LayoutParams(0, keyDp(38), 1f).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
+                setMargins(dp(1), dp(2), dp(1), dp(2))
             })
         }
         outer.addView(strip)
@@ -621,7 +628,7 @@ class NovaInputMethodService : InputMethodService() {
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            if (rowIndex == 1) setPadding(dp(18), 0, dp(18), 0)
+            if (rowIndex == 1) setPadding(dp(12), 0, dp(12), 0)
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
@@ -651,7 +658,7 @@ class NovaInputMethodService : InputMethodService() {
                 else -> 1f
             }
             line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 43), weight).apply {
-                setMargins(dp(2), dp(2), dp(2), dp(2))
+                setMargins(dp(1), dp(2), dp(1), dp(2))
             })
         }
         return line
@@ -815,8 +822,11 @@ class NovaInputMethodService : InputMethodService() {
             setTextColor(palette.foreground)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             background = roundedDrawable(palette.key)
-            elevation = dp(3).toFloat()
+            // Per-key elevation creates dozens of independent hardware shadows.
+            // Flat keys keep the IME render path light on low-memory phones.
+            elevation = 0f
             stateListAnimator = null
+            isSoundEffectsEnabled = false
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -829,12 +839,11 @@ class NovaInputMethodService : InputMethodService() {
     private fun scheduleSuggestionRefresh(avroPreview: String? = null) {
         pendingAvroPreview = avroPreview
         handler.removeCallbacks(suggestionRefresh)
-        handler.postDelayed(suggestionRefresh, if (avroPreview != null) 110L else 130L)
+        handler.postDelayed(suggestionRefresh, if (avroPreview != null) 180L else 180L)
     }
 
     private fun refreshSuggestionRow(avroPreview: String? = null) {
         val row = suggestionRow ?: return
-        row.removeAllViews()
         val suggestions = when {
             mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
                 val converted = avroPreview ?: runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault("")
@@ -849,6 +858,9 @@ class NovaInputMethodService : InputMethodService() {
             }
             else -> emptyList()
         }
+        val existing = (0 until row.childCount).mapNotNull { (row.getChildAt(it) as? TextView)?.text?.toString() }
+        if (existing == suggestions) return
+        row.removeAllViews()
         if (suggestions.isEmpty()) {
             row.visibility = View.INVISIBLE
             row.layoutParams = row.layoutParams.apply { height = 0 }
@@ -962,11 +974,25 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun typeAvro(value: String) {
-        val ic = currentInputConnection ?: return
+        if (currentInputConnection == null) return
         avroBuffer.append(value.lowercase(Locale.ROOT))
-        val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault(avroBuffer.toString())
-        ic.setComposingText(converted, 1)
-        scheduleSuggestionRefresh(converted)
+        updateAvroCompositionAsync()
+    }
+
+    // Rhino/Avro parsing can be expensive. Never run it on Android's main/UI
+    // thread: doing so blocks touch dispatch and makes neighbouring taps vanish.
+    private fun updateAvroCompositionAsync() {
+        val snapshot = avroBuffer.toString()
+        val generation = ++avroGeneration
+        avroExecutor.execute {
+            val converted = runCatching { Avro.convert(applicationContext, snapshot) }
+                .getOrDefault(snapshot)
+            handler.post {
+                if (generation != avroGeneration || mode != MODE_AVRO) return@post
+                currentInputConnection?.setComposingText(converted, 1)
+                scheduleSuggestionRefresh(converted)
+            }
+        }
     }
 
     private fun typeUniJoy(key: Char) {
@@ -991,10 +1017,13 @@ class NovaInputMethodService : InputMethodService() {
         when {
             mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
                 avroBuffer.deleteCharAt(avroBuffer.length - 1)
-                val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }.getOrDefault("")
-                ic.setComposingText(converted, 1)
-                if (avroBuffer.isEmpty()) ic.finishComposingText()
-                refreshSuggestionRow(converted)
+                avroBuffer.deleteCharAt(avroBuffer.length - 1)
+                if (avroBuffer.isEmpty()) {
+                    avroGeneration++
+                    ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                    refreshSuggestionRow("")
+                } else updateAvroCompositionAsync()
             }
             mode == MODE_UNIJOY && uniJoyHasantaPending -> uniJoyHasantaPending = false
             else -> {
@@ -1044,6 +1073,8 @@ class NovaInputMethodService : InputMethodService() {
     private fun finishComposition(ending: String = "") {
         val ic = currentInputConnection ?: return
         if (avroBuffer.isNotEmpty()) {
+            // Invalidate queued background parses before committing the final text.
+            avroGeneration++
             val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }
                 .getOrDefault(avroBuffer.toString())
             ic.commitText(converted + ending, 1)
