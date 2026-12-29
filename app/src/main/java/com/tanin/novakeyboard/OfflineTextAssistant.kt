@@ -8,11 +8,11 @@ import java.util.Locale
  */
 object OfflineTextAssistant {
     private val phraseRules = listOf(
-        Regex("\\b(he|she|it) don['’]?t\\b", RegexOption.IGNORE_CASE) to "$1 doesn't",
-        Regex("\\b(they|we|you) doesn['’]?t\\b", RegexOption.IGNORE_CASE) to "$1 don't",
+        Regex("\\b(he|she|it) don['’]?t\\b", RegexOption.IGNORE_CASE) to "\$1 doesn't",
+        Regex("\\b(they|we|you) doesn['’]?t\\b", RegexOption.IGNORE_CASE) to "\$1 don't",
         Regex("\\bi has\\b", RegexOption.IGNORE_CASE) to "I have",
-        Regex("\\b(he|she|it) have\\b", RegexOption.IGNORE_CASE) to "$1 has",
-        Regex("\\b(could|should|would) of\\b", RegexOption.IGNORE_CASE) to "$1've"
+        Regex("\\b(he|she|it) have\\b", RegexOption.IGNORE_CASE) to "\$1 has",
+        Regex("\\b(could|should|would) of\\b", RegexOption.IGNORE_CASE) to "\$1've"
     )
 
     private val spelling = mapOf(
