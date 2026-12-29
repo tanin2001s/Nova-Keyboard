@@ -57,7 +57,7 @@ class SettingsActivity : Activity() {
             })
         }, matchParams(dp(132)))
         box.addView(TextView(this).apply {
-            text = "Version 1.7 · Personal keyboard"
+            text = "Version 1.8 · Personal keyboard"
             textSize = 13f
             setTextColor(Color.rgb(100, 110, 125))
             setPadding(0, dp(4), 0, dp(18))
