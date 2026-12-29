@@ -15,6 +15,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.SuperscriptSpan
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -31,6 +32,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import java.util.Locale
+import java.net.URLEncoder
 import kotlin.math.abs
 
 class NovaInputMethodService : InputMethodService() {
@@ -365,16 +367,21 @@ class NovaInputMethodService : InputMethodService() {
             gravity = Gravity.CENTER
         }
         listOf(
-            "Quick fix" to { runTextAssistant() },
+            "Grammar Fix" to { runTextAssistant() },
+            "AI Ask" to { openExternalTextTool(false) },
+            "Live Translate" to { openExternalTextTool(true) },
             "Settings" to { startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
             "Theme" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) },
             "Clear clips" to { clipboardHistory.clear(); persistClipboardHistory(); setInputView(buildKeyboard()) }
         ).forEach { (label, action) ->
-            strip.addView(keyView(label, 11f, action), LinearLayout.LayoutParams(0, keyDp(36), 1f).apply {
-                setMargins(dp(2), dp(3), dp(2), dp(3))
+            strip.addView(keyView(label, 10f, action), LinearLayout.LayoutParams(dp(82), keyDp(42)).apply {
+                setMargins(dp(3), dp(2), dp(3), dp(2))
             })
         }
-        return strip
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(strip)
+        }
     }
 
     private fun buildClipboardPanel(): View {
@@ -901,6 +908,32 @@ class NovaInputMethodService : InputMethodService() {
         Toast.makeText(this, "Offline text cleanup applied", Toast.LENGTH_SHORT).show()
         moreVisible = false
         setInputView(buildKeyboard())
+    }
+
+    /**
+     * Explicitly sends selected/current text to free web tools only after a tap.
+     */
+    private fun openExternalTextTool(translate: Boolean) {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        val text = if (selected.isNotBlank()) selected else
+            ic.getTextBeforeCursor(320, 0)?.toString().orEmpty().trim()
+        if (text.isBlank()) {
+            Toast.makeText(this, "Select text or type something first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val encoded = URLEncoder.encode(text, "UTF-8")
+        val url = if (translate) {
+            val target = if (mode == MODE_ENGLISH) "bn" else "en"
+            "https://translate.google.com/?sl=auto&tl=$target&text=$encoded&op=translate"
+        } else {
+            "https://www.perplexity.ai/search?q=$encoded"
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            Toast.makeText(this, "No browser is available", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun startVoiceInput() {
