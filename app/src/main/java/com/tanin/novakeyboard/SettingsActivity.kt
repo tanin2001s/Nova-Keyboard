@@ -5,42 +5,158 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.graphics.Color
+import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 
 class SettingsActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("nova_keyboard", Context.MODE_PRIVATE) }
+    private lateinit var heightLabel: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        val scroll = ScrollView(this).apply { setBackgroundColor(Color.rgb(247, 248, 250)) }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 36, 28, 24)
+            setPadding(dp(20), dp(24), dp(20), dp(32))
         }
+        scroll.addView(box)
 
         box.addView(TextView(this).apply {
             text = "Nova Keyboard"
-            textSize = 28f
+            textSize = 27f
+            setTextColor(Color.rgb(26, 32, 42))
         })
         box.addView(TextView(this).apply {
-            text = "Version 1.3\nEnglish • Avro বাংলা • UniJoy বাংলা\n\nSwipe the spacebar left or right to change language.\n\nAvro suggestions, on-device clipboard history, five themes, basic English typo fixes and optional voice typing are included. Clipboard history stays on this device."
-            textSize = 15f
-            setPadding(0, 12, 0, 20)
+            text = "Version 1.4 · Personal keyboard"
+            textSize = 13f
+            setTextColor(Color.rgb(100, 110, 125))
+            setPadding(0, dp(4), 0, dp(18))
         })
-        box.addView(Button(this).apply {
-            text = "1. Enable Nova Keyboard"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-            }
+
+        box.addView(actionButton("Enable Nova Keyboard") {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
         })
-        box.addView(Button(this).apply {
-            text = "2. Choose Nova Keyboard"
-            setOnClickListener {
-                (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                    .showInputMethodPicker()
-            }
+        box.addView(actionButton("Choose Nova Keyboard") {
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
-        setContentView(box)
+
+        section(box, "KEYBOARD LAYOUT")
+        heightLabel = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.rgb(45, 53, 66))
+            setPadding(0, dp(12), 0, dp(4))
+        }
+        box.addView(heightLabel)
+        val height = SeekBar(this).apply {
+            max = 40
+            progress = (prefs.getInt("keyboard_height", 90) - 75).coerceIn(0, 40)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = progress + 75
+                    heightLabel.text = "Keyboard height: $value%"
+                    if (fromUser) prefs.edit().putInt("keyboard_height", value).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+        box.addView(height)
+
+        addSwitch(box, "Number row", "Show 1–0 above the letters", "number_row", true)
+        addSwitch(box, "Long-press symbols", "Hold a letter to type its small symbol hint", "long_press_symbols", true)
+
+        section(box, "TYPING")
+        addSwitch(box, "Smart spelling correction", "Fix common English typos and sentence capitalization", "auto_correct", true)
+        addSwitch(box, "Key vibration", "Light haptic feedback when supported by the phone", "haptic", false)
+
+        section(box, "THEMES")
+        val themeNames = listOf("Midnight", "Ocean", "Light", "Plum", "Forest")
+        val themeColors = listOf(
+            Color.rgb(23, 25, 31), Color.rgb(14, 35, 57), Color.rgb(235, 239, 245),
+            Color.rgb(34, 26, 42), Color.rgb(19, 39, 33)
+        )
+        themeNames.forEachIndexed { index, name ->
+            val active = prefs.getInt("theme", 0) == index
+            box.addView(Button(this).apply {
+                text = if (active) "✓  $name" else name
+                setTextColor(if (index == 2) Color.BLACK else Color.WHITE)
+                setBackgroundColor(themeColors[index])
+                isAllCaps = false
+                setOnClickListener {
+                    prefs.edit().putInt("theme", index).apply()
+                    recreate()
+                }
+            }, matchParams(dp(48)).apply { setMargins(0, dp(3), 0, dp(3)) })
+        }
+
+        section(box, "TEXT TOOLS")
+        box.addView(TextView(this).apply {
+            text = "Nova includes offline typo and basic grammar rules. It does not send your typing to an AI server. Full generative AI rewriting requires an external AI provider and is not included in this offline build."
+            textSize = 13f
+            setTextColor(Color.rgb(90, 99, 112))
+            setPadding(0, dp(3), 0, dp(12))
+        })
+        box.addView(actionButton("Clear clipboard history") {
+            prefs.edit().putString("clipboard_history", "[]").apply()
+        })
+        box.addView(TextView(this).apply {
+            text = "Privacy: keyboard text stays on-device. Voice typing opens the speech-recognition service installed on your phone; that service may have its own privacy and network behavior."
+            textSize = 12f
+            setTextColor(Color.rgb(105, 112, 124))
+            setPadding(0, dp(16), 0, 0)
+        })
+
+        setContentView(scroll)
     }
+
+    private fun section(parent: LinearLayout, title: String) {
+        parent.addView(TextView(this).apply {
+            text = title
+            textSize = 12f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(65, 105, 155))
+            setPadding(0, dp(22), 0, dp(4))
+        })
+    }
+
+    private fun addSwitch(parent: LinearLayout, title: String, summary: String, key: String, default: Boolean) {
+        val holder = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val toggle = Switch(this).apply {
+            text = title
+            textSize = 15f
+            setTextColor(Color.rgb(35, 43, 55))
+            isChecked = prefs.getBoolean(key, default)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+        }
+        holder.addView(toggle)
+        holder.addView(TextView(this).apply {
+            text = summary
+            textSize = 12f
+            setTextColor(Color.rgb(110, 118, 130))
+        })
+        parent.addView(holder, matchParams())
+    }
+
+    private fun actionButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 14f
+        setOnClickListener { action() }
+    }
+
+    private fun matchParams(height: Int = -2) = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT, height
+    )
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
