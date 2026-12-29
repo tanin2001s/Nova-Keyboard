@@ -10,31 +10,30 @@ https://github.com/tanin2001s/Nova-Keyboard/releases/latest/download/Nova-Keyboa
 
 GitHub Actions artifacts are ZIP files. Use the GitHub Release asset above when you need the APK itself.
 
-## Included in version 1.3
+## Included in version 1.4
 
-- Native Android keyboard service that can be enabled as the system keyboard
-- English QWERTY input
-- Offline Avro Phonetic conversion using the bundled MPL-1.1 licensed Avro parser
-- Offline starter Bangla candidate lexicon displayed while typing in Avro mode
-- UniJoy Unicode fixed-layout key map with Shift layer and hasanta/vowel handling
-- Swipe the spacebar left/right or tap the language key to switch English, Avro and UniJoy
-- Shift, number/symbol layout, backspace and enter
-- Emoji quick panel
-- On-device clipboard history (up to 10 text items) and clipboard paste
-- Five local keyboard color themes; selection is saved on-device
-- Optional voice typing through the Android device's installed speech-recognition provider
-- Basic offline English typo corrections for common errors
-- Typed text and clipboard history are not sent to a server by this app
+- Native Android InputMethodService keyboard.
+- English QWERTY, offline Avro phonetic Bangla and UniJoy Unicode.
+- Swipe left/right on the spacebar to switch English, Avro and UniJoy; no separate globe key.
+- Compact layout with adjustable height and an optional 1–0 number row.
+- Two-page punctuation and special-symbol keyboard, plus long-press symbol hints on letters.
+- Faster Avro candidate strip with an offline lexicon and typo-tolerant matching.
+- English live spelling suggestions and automatic fixes for common typos.
+- Press-and-hold backspace repeat and swipe-left word deletion.
+- Clipboard history (up to 10 text items), emoji picker and voice typing through the device speech provider.
+- Five local themes and settings for height, number row, symbol hints, spelling correction and haptics.
+- Offline Quick Fix tool for a small set of spelling and basic grammar rules.
+- Typed text is not sent to an AI server by this app.
 
 ## Known limitations
 
-- The Avro candidate list is a small offline starter lexicon, not the full official Avro dictionary or a complete suggestion engine.
-- English correction is a small fixed list, not Gboard-level autocorrect or predictive typing.
-- Voice typing depends on a compatible speech-recognition app/service being installed and may use that provider's network services.
-- No AI Ask, AI rewrite, grammar correction or live translation is included.
-- Clipboard history is local and limited to text captured while Nova Keyboard's input service is running; Android may restrict clipboard access in the background.
-- Custom theme editor and toolbar reordering are not included.
-
+- The Avro lexicon is a starter dictionary, not the full official Avro dictionary or a complete predictive language model.
+- English spelling suggestions and Quick Fix are rule-based, not generative AI and not equivalent to Gboard's full prediction/proofreading.
+- Full generative AI rewriting requires an external AI provider, credentials and a privacy review; it is not silently enabled in this offline build.
+- Voice typing depends on a compatible speech-recognition provider and may use that provider's network services.
+- Clipboard history is local and Android may restrict clipboard access while the keyboard is not active.
+- Five theme presets are included; arbitrary image/color editing and toolbar reordering are not included.
+- The APK is debug-signed for personal use. Build/signature checks run in GitHub Actions; physical-device testing is still required.
 ## Install and enable
 
 1. Download Nova-Keyboard.apk from the direct Release link.
