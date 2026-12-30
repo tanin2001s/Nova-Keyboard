@@ -234,7 +234,8 @@ class NovaInputMethodService : InputMethodService() {
         // does not pay the JavaScript engine's initialisation cost.
         Thread({
             runCatching { Avro.convert(applicationContext, "a") }
-        }, "Nova-Avro-Warmup").start()
+            runCatching { AvroDictionary.warmUp() }
+        }, "Nova-Keyboard-Warmup").start()
         clipboardManager.addPrimaryClipChangedListener(clipboardListener)
         val filter = IntentFilter(VoiceInputActivity.ACTION_VOICE_RESULT).apply { addAction(ACTION_SETTINGS_CHANGED) }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -289,8 +290,14 @@ class NovaInputMethodService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         avroGeneration++
+        synchronized(avroWorkLock) { pendingAvroWork = null }
         avroBuffer.setLength(0)
         latestAvroPreview = ""
+        latestAvroSnapshot = ""
+        avroFinalizing = false
+        englishCorrectionPending = false
+        englishCorrectionGeneration++
+        deferredKeyCodes.clear()
         uniJoyHasantaPending = false
         val before = currentInputConnection?.getTextBeforeCursor(3, 0)?.toString().orEmpty()
         shouldCapNextEnglish = before.isEmpty() || before.endsWith(". ") || before.endsWith("! ") || before.endsWith("? ") || before.endsWith("\n")
@@ -715,9 +722,12 @@ class NovaInputMethodService : InputMethodService() {
                     backspacePressed = true
                     backspaceLongPressed = false
                     backspaceGestureHandled = false
+                    backspaceTapHandled = false
                     backspaceDownX = event.rawX
                     backspaceDownAt = SystemClock.uptimeMillis()
                     backspaceWordsDeleted = 0
+                    backspace()
+                    backspaceTapHandled = true
                     handler.removeCallbacks(deleteRepeat)
                     handler.postDelayed(deleteRepeat, 360L)
                     true
@@ -739,9 +749,8 @@ class NovaInputMethodService : InputMethodService() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     backspacePressed = false
                     handler.removeCallbacks(deleteRepeat)
-                    if (event.action == MotionEvent.ACTION_UP && !backspaceLongPressed && !backspaceGestureHandled) {
-                        backspace()
-                    }
+                    if (event.action == MotionEvent.ACTION_UP && !backspaceLongPressed &&
+                        !backspaceGestureHandled && !backspaceTapHandled) backspace()
                     true
                 }
                 else -> true
@@ -1031,6 +1040,10 @@ class NovaInputMethodService : InputMethodService() {
             KEY_BACKSPACE -> { backspace(); return }
             KEY_ENTER -> {
                 finishComposition()
+                if (avroFinalizing || englishCorrectionPending) {
+                    if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(KEY_ENTER)
+                    return
+                }
                 val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
                     ?: EditorInfo.IME_ACTION_NONE
                 if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
@@ -1181,6 +1194,12 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun deleteWordBeforeCursor() {
+        if (avroFinalizing || englishCorrectionPending) {
+            backspacePressed = false
+            handler.removeCallbacks(deleteRepeat)
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(KEY_BACKSPACE)
+            return
+        }
         val ic = currentInputConnection ?: return
         if ((ic.getSelectedText(0)?.length ?: 0) > 0) {
             ic.commitText("", 1)
