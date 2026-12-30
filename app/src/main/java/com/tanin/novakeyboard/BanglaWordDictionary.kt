@@ -44,7 +44,7 @@ object BanglaWordDictionary {
     fun suggest(context: Context, prefix: String, limit: Int = 4): List<String> {
         val query = prefix.trim()
         if (query.length < 2 || limit <= 0) return emptyList()
-        val file = dictionaryFile(context)
+        val file = runCatching { dictionaryFile(context) }.getOrNull() ?: return emptyList()
         if (!file.isFile || file.length() == 0L) return emptyList()
 
         return RandomAccessFile(file, "r").use { raf ->
