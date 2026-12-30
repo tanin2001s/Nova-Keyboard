@@ -98,7 +98,7 @@ class SettingsActivity : Activity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        heightLabel.text = "Keyboard height: ${prefs.getInt("keyboard_height", 95)}%"
+        heightLabel.text = "Keyboard height: ${prefs.getInt("keyboard_height", 105)}%"
         box.addView(height)
 
         addSwitch(box, "Separate number row", "Off by default: digits appear as small hints on QWERTY keys", "number_row", false)
