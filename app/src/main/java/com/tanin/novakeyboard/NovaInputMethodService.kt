@@ -945,7 +945,7 @@ class NovaInputMethodService : InputMethodService() {
     private fun scheduleSuggestionRefresh(avroPreview: String? = null) {
         pendingAvroPreview = avroPreview
         handler.removeCallbacks(suggestionRefresh)
-        handler.postDelayed(suggestionRefresh, if (avroPreview != null) 180L else 180L)
+        handler.postDelayed(suggestionRefresh, 100L)
     }
 
     private fun refreshSuggestionRow(avroPreview: String? = null) {
