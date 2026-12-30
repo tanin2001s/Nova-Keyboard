@@ -21,6 +21,17 @@ jobs:
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           test -d "$ANDROID_HOME/platforms" || { echo "Android SDK platforms directory missing"; exit 1; }
+      - name: Bundle offline Bengali dictionary
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets
+          curl --fail --location --silent --show-error \
+            "https://raw.githubusercontent.com/tahmid02016/bangla-wordlist/d3095ea05e5adcd55144e851d6aa1bb489af2e34/words.txt" \
+            -o /tmp/nova-bangla-words.txt
+          test "$(wc -l < /tmp/nova-bangla-words.txt)" -gt 400000
+          gzip -9 -n -c /tmp/nova-bangla-words.txt > app/src/main/assets/bn_words.txt.gz
+          test -s app/src/main/assets/bn_words.txt.gz
+          echo "Bundled Bengali dictionary: $(wc -l < /tmp/nova-bangla-words.txt) words; $(du -h app/src/main/assets/bn_words.txt.gz | cut -f1) compressed"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
