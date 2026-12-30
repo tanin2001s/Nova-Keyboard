@@ -725,7 +725,7 @@ class NovaInputMethodService : InputMethodService() {
                 code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
                 else -> 1f
             }
-            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 40), weight).apply {
+            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 36), weight).apply {
                 // Visible separation gives every key its own tactile target, like Gboard.
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
@@ -804,7 +804,7 @@ class NovaInputMethodService : InputMethodService() {
                 view.typeface = Typeface.create("sans-serif", Typeface.BOLD)
             }
             if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
-            row.addView(view, LinearLayout.LayoutParams(0, keyDp(40), weight).apply {
+            row.addView(view, LinearLayout.LayoutParams(0, keyDp(36), weight).apply {
                 setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
