@@ -236,6 +236,7 @@ class NovaInputMethodService : InputMethodService() {
         Thread({
             runCatching { Avro.convert(applicationContext, "a") }
             runCatching { AvroDictionary.warmUp() }
+            runCatching { BanglaWordDictionary.warmUp(applicationContext) }
         }, "Nova-Keyboard-Warmup").start()
         clipboardManager.addPrimaryClipChangedListener(clipboardListener)
         val filter = IntentFilter(VoiceInputActivity.ACTION_VOICE_RESULT).apply { addAction(ACTION_SETTINGS_CHANGED) }
@@ -955,11 +956,18 @@ class NovaInputMethodService : InputMethodService() {
         val englishBefore = if (modeSnapshot == MODE_ENGLISH && shouldAutoCorrect()) {
             currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
         } else ""
+        val banglaBefore = if (modeSnapshot == MODE_UNIJOY) {
+            currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        } else ""
         val generation = ++suggestionGeneration
         suggestionExecutor.execute {
             val suggestions = when {
                 modeSnapshot == MODE_AVRO && wordSnapshot.isNotEmpty() ->
                     (listOf(previewSnapshot) + AvroDictionary.suggest(wordSnapshot)).filter { it.isNotBlank() }.distinct().take(4)
+                modeSnapshot == MODE_UNIJOY && banglaBefore.isNotEmpty() -> {
+                    val word = Regex("([\\u0980-\\u09FF]+)$").find(banglaBefore)?.groupValues?.get(1).orEmpty()
+                    if (word.length >= 2) BanglaWordDictionary.suggest(this@NovaInputMethodService, word, 4) else emptyList()
+                }
                 modeSnapshot == MODE_ENGLISH && englishBefore.isNotEmpty() -> {
                     val word = Regex("([A-Za-z']+)$").find(englishBefore)?.groupValues?.get(1).orEmpty()
                     val correction = englishCorrections[word.lowercase(Locale.ROOT)]
@@ -988,7 +996,11 @@ class NovaInputMethodService : InputMethodService() {
         row.layoutParams = row.layoutParams.apply { height = keyDp(26) }
         suggestions.forEach { candidate ->
             row.addView(keyView(candidate, 13f) {
-                if (mode == MODE_AVRO) commitAvroCandidate(candidate) else commitEnglishSuggestion(candidate)
+                when (mode) {
+                    MODE_AVRO -> commitAvroCandidate(candidate)
+                    MODE_UNIJOY -> commitBanglaSuggestion(candidate)
+                    else -> commitEnglishSuggestion(candidate)
+                }
             }, LinearLayout.LayoutParams(0, keyDp(27), 1f).apply { setMargins(0, dp(1), 0, dp(1)) })
         }
     }
@@ -996,6 +1008,15 @@ class NovaInputMethodService : InputMethodService() {
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
         val word = Regex("([A-Za-z']+)$").find(before)?.groupValues?.get(1) ?: return
+        ic.deleteSurroundingText(word.length, 0)
+        ic.commitText(candidate, 1)
+        refreshSuggestionRow()
+    }
+
+    private fun commitBanglaSuggestion(candidate: String) {
+        val ic = currentInputConnection ?: return
+        val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+        val word = Regex("([\\u0980-\\u09FF]+)$").find(before)?.groupValues?.get(1) ?: return
         ic.deleteSurroundingText(word.length, 0)
         ic.commitText(candidate, 1)
         refreshSuggestionRow()
@@ -1172,7 +1193,13 @@ class NovaInputMethodService : InputMethodService() {
             uniJoyHasantaPending = false
             return
         }
-        if (key == 'g') uniJoyHasantaPending = true else ic.commitText(UniJoy.map(key), 1)
+        if (key == 'g') {
+            uniJoyHasantaPending = true
+        } else {
+            val before = ic.getTextBeforeCursor(4, 0)?.toString().orEmpty()
+            ic.commitText(UniJoy.mapForContext(key, before), 1)
+        }
+        scheduleSuggestionRefresh()
     }
 
     private fun backspace() {
