@@ -251,6 +251,7 @@ class NovaInputMethodService : InputMethodService() {
         handler.removeCallbacks(deleteRepeat)
         handler.removeCallbacks(suggestionRefresh)
         avroGeneration++
+        synchronized(avroWorkLock) { pendingAvroWork = null }
         avroExecutor.shutdownNow()
         suggestionExecutor.shutdownNow()
         correctionExecutor.shutdownNow()
@@ -1004,8 +1005,12 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun commitAvroCandidate(candidate: String) {
         val ic = currentInputConnection ?: return
-        ic.commitText(candidate, 1)
+        avroGeneration++
+        synchronized(avroWorkLock) { pendingAvroWork = null }
         avroBuffer.setLength(0)
+        latestAvroPreview = ""
+        latestAvroSnapshot = ""
+        ic.commitText(candidate, 1)
         refreshSuggestionRow()
     }
 
@@ -1034,6 +1039,7 @@ class NovaInputMethodService : InputMethodService() {
             }
             KEY_SPACE -> {
                 finishComposition(" ")
+                if (shift) updateKeyboardLabels()
                 shift = false
                 return
             }
@@ -1180,6 +1186,8 @@ class NovaInputMethodService : InputMethodService() {
                 if (avroBuffer.isEmpty()) {
                     avroGeneration++
                     latestAvroPreview = ""
+                    latestAvroSnapshot = ""
+                    synchronized(avroWorkLock) { pendingAvroWork = null }
                     ic.setComposingText("", 1)
                     ic.finishComposingText()
                     refreshSuggestionRow("")
@@ -1204,17 +1212,21 @@ class NovaInputMethodService : InputMethodService() {
         if ((ic.getSelectedText(0)?.length ?: 0) > 0) {
             ic.commitText("", 1)
             avroGeneration++
+            synchronized(avroWorkLock) { pendingAvroWork = null }
             avroBuffer.setLength(0)
             latestAvroPreview = ""
+            latestAvroSnapshot = ""
             refreshSuggestionRow("")
             return
         }
         if (avroBuffer.isNotEmpty()) {
             avroGeneration++
+            synchronized(avroWorkLock) { pendingAvroWork = null }
             ic.setComposingText("", 1)
             ic.finishComposingText()
             avroBuffer.setLength(0)
             latestAvroPreview = ""
+            latestAvroSnapshot = ""
             refreshSuggestionRow("")
         }
         val before = ic.getTextBeforeCursor(240, 0)?.toString().orEmpty()
