@@ -305,6 +305,8 @@ class NovaInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        typingActive = false
+        handler.removeCallbacks(typingIdle)
         avroGeneration++
         synchronized(avroWorkLock) { pendingAvroWork = null }
         avroBuffer.setLength(0)
@@ -923,20 +925,31 @@ class NovaInputMethodService : InputMethodService() {
             isClickable = true
             isFocusable = true
             if (pressOnDown) {
-                setOnClickListener { }
+                // Highlight immediately, but commit only on a valid release.
+                // This prevents a finger sliding across neighbouring keys from
+                // registering an unintended character.
+                setOnClickListener {
+                    action()
+                    if (hapticEnabled) post {
+                        if (isAttachedToWindow) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                }
                 setOnTouchListener { target, event ->
                     when (event.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             target.isPressed = true
-                            action()
-                            if (hapticEnabled) target.post {
-                                if (target.isAttachedToWindow) target.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                            }
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val inside = event.x >= -dp(8) && event.x <= target.width + dp(8) &&
+                                event.y >= -dp(8) && event.y <= target.height + dp(8)
+                            target.isPressed = inside
                             true
                         }
                         MotionEvent.ACTION_UP -> {
+                            val shouldClick = target.isPressed
                             target.isPressed = false
-                            target.performClick()
+                            if (shouldClick) target.performClick()
                             true
                         }
                         MotionEvent.ACTION_CANCEL -> { target.isPressed = false; true }
@@ -1411,8 +1424,9 @@ class NovaInputMethodService : InputMethodService() {
     private fun launchVoiceInput() {
         if (Build.VERSION.SDK_INT >= 23 &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            Toast.makeText(this, "First enable microphone permission in Nova Settings.", Toast.LENGTH_LONG).show()
-            startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(this, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("request_mic_permission", true))
             return
         }
         if (voiceActive) {
