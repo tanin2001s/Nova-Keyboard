@@ -1251,33 +1251,51 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun rememberClipboard() {
-        val clip = clipboardManager.primaryClip ?: return
-        if (clip.itemCount < 1) return
-        val text = clip.getItemAt(0).coerceToText(this)?.toString()?.trim().orEmpty()
-        if (text.isEmpty() || text.length > 2000 || clipboardHistory.firstOrNull() == text) return
-        clipboardHistory.remove(text)
-        clipboardHistory.add(0, text)
-        while (clipboardHistory.size > 10) clipboardHistory.removeAt(clipboardHistory.lastIndex)
-        persistClipboardHistory()
-        if (clipboardVisible) setInputView(buildKeyboard())
+        clipboardExecutor.execute {
+            val clip = clipboardManager.primaryClip ?: return@execute
+            if (clip.itemCount < 1) return@execute
+            val text = runCatching {
+                clip.getItemAt(0).coerceToText(applicationContext)?.toString()?.trim().orEmpty()
+            }.getOrDefault("")
+            if (text.isEmpty() || text.length > 2000) return@execute
+            handler.post {
+                if (clipboardHistory.firstOrNull() == text) return@post
+                clipboardHistory.remove(text)
+                clipboardHistory.add(0, text)
+                while (clipboardHistory.size > 10) clipboardHistory.removeAt(clipboardHistory.lastIndex)
+                persistClipboardHistory()
+                if (clipboardVisible) setInputView(buildKeyboard())
+            }
+        }
     }
 
     private fun loadClipboardHistory() {
-        clipboardHistory.clear()
-        val raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]") ?: "[]"
-        runCatching {
-            val array = JSONArray(raw)
-            for (index in 0 until array.length()) {
-                val value = array.optString(index)
-                if (value.isNotBlank()) clipboardHistory.add(value)
+        storageExecutor.execute {
+            val loaded = mutableListOf<String>()
+            val raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(HISTORY_KEY, "[]") ?: "[]"
+            runCatching {
+                val array = JSONArray(raw)
+                for (index in 0 until array.length()) {
+                    val value = array.optString(index)
+                    if (value.isNotBlank()) loaded.add(value)
+                }
+            }
+            handler.post {
+                clipboardHistory.clear()
+                clipboardHistory.addAll(loaded.take(10))
+                if (clipboardVisible) setInputView(buildKeyboard())
             }
         }
     }
 
     private fun persistClipboardHistory() {
-        val array = JSONArray()
-        clipboardHistory.forEach { array.put(it) }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY_KEY, array.toString()).apply()
+        val snapshot = clipboardHistory.toList()
+        storageExecutor.execute {
+            val array = JSONArray()
+            snapshot.forEach { array.put(it) }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(HISTORY_KEY, array.toString()).apply()
+        }
     }
 
     private fun saveTheme() {
