@@ -94,7 +94,7 @@ class SettingsActivity : Activity() {
         box.addView(height)
 
         addSwitch(box, "Separate number row", "Off by default: digits appear as small hints on QWERTY keys", "number_row", false)
-        addSwitch(box, "Long-press symbols", "Hold a letter to type its small symbol hint", "long_press_symbols", true)
+        addSwitch(box, "Long-press symbols", "Hold a letter to type its small symbol hint", "long_press_symbols", false)
 
         section(box, "TYPING")
         addSwitch(box, "Smart spelling correction", "Fix common English typos and sentence capitalization", "auto_correct", true)
