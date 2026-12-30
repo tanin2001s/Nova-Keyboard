@@ -172,7 +172,7 @@ object BokehProcessor {
                 val remove = source[removeY * width + x]
                 val add = source[addY * width + x]
                 sumR += Color.red(add) - Color.red(remove)
-                sumG += Color.green(add) - Color.red(remove) + Color.red(remove) - Color.green(remove)
+                sumG += Color.green(add) - Color.green(remove)
                 sumB += Color.blue(add) - Color.blue(remove)
             }
         }
