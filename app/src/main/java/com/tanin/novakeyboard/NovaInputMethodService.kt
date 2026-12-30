@@ -221,6 +221,8 @@ class NovaInputMethodService : InputMethodService() {
         private const val KEY_EMOJI = "EMOJI"
         private const val KEY_CYCLE_NEXT = "__CYCLE_NEXT__"
         private const val KEY_CYCLE_PREVIOUS = "__CYCLE_PREVIOUS__"
+        private const val KEY_COMMIT_TEXT_PREFIX = "__COMMIT_TEXT__:"
+        private const val KEY_START_VOICE = "__START_VOICE__"
         private const val PREFS = "nova_keyboard"
         private const val HISTORY_KEY = "clipboard_history"
         const val ACTION_SETTINGS_CHANGED = "com.tanin.novakeyboard.SETTINGS_CHANGED"
@@ -1021,6 +1023,11 @@ class NovaInputMethodService : InputMethodService() {
         }
         if (code == KEY_CYCLE_NEXT) { cycleMode(1); return }
         if (code == KEY_CYCLE_PREVIOUS) { cycleMode(-1); return }
+        if (code == KEY_START_VOICE) { launchVoiceInput(); return }
+        if (code.startsWith(KEY_COMMIT_TEXT_PREFIX)) {
+            currentInputConnection?.commitText(code.removePrefix(KEY_COMMIT_TEXT_PREFIX), 1)
+            return
+        }
         val ic = currentInputConnection ?: return
         when (code) {
             KEY_SHIFT -> { shift = !shift; updateKeyboardLabels(); return }
@@ -1039,8 +1046,9 @@ class NovaInputMethodService : InputMethodService() {
             }
             KEY_SPACE -> {
                 finishComposition(" ")
-                if (shift) updateKeyboardLabels()
+                val wasShifted = shift
                 shift = false
+                if (wasShifted) updateKeyboardLabels()
                 return
             }
             KEY_BACKSPACE -> { backspace(); return }
@@ -1055,7 +1063,9 @@ class NovaInputMethodService : InputMethodService() {
                 if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
                     ic.commitText("\n", 1)
                 } else ic.performEditorAction(action)
+                val wasShifted = shift
                 shift = false
+                if (wasShifted) updateKeyboardLabels()
                 return
             }
         }
