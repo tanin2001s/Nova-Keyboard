@@ -1164,7 +1164,6 @@ class NovaInputMethodService : InputMethodService() {
         when {
             mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
                 avroBuffer.deleteCharAt(avroBuffer.length - 1)
-                avroBuffer.deleteCharAt(avroBuffer.length - 1)
                 if (avroBuffer.isEmpty()) {
                     avroGeneration++
                     latestAvroPreview = ""
