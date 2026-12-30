@@ -79,7 +79,7 @@ class SettingsActivity : Activity() {
         box.addView(heightLabel)
         val height = SeekBar(this).apply {
             max = 40
-            progress = (prefs.getInt("keyboard_height", 95) - 75).coerceIn(0, 40)
+            progress = (prefs.getInt("keyboard_height", 105) - 75).coerceIn(0, 40)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val value = progress + 75
