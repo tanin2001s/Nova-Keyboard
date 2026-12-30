@@ -219,6 +219,8 @@ class NovaInputMethodService : InputMethodService() {
         private const val KEY_SPACE = "SPACE"
         private const val KEY_ENTER = "ENTER"
         private const val KEY_EMOJI = "EMOJI"
+        private const val KEY_CYCLE_NEXT = "__CYCLE_NEXT__"
+        private const val KEY_CYCLE_PREVIOUS = "__CYCLE_PREVIOUS__"
         private const val PREFS = "nova_keyboard"
         private const val HISTORY_KEY = "clipboard_history"
         const val ACTION_SETTINGS_CHANGED = "com.tanin.novakeyboard.SETTINGS_CHANGED"
@@ -990,6 +992,12 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun press(code: String) {
+        if (avroFinalizing || englishCorrectionPending) {
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(code)
+            return
+        }
+        if (code == KEY_CYCLE_NEXT) { cycleMode(1); return }
+        if (code == KEY_CYCLE_PREVIOUS) { cycleMode(-1); return }
         val ic = currentInputConnection ?: return
         when (code) {
             KEY_SHIFT -> { shift = !shift; updateKeyboardLabels(); return }
@@ -1078,19 +1086,49 @@ class NovaInputMethodService : InputMethodService() {
     // thread: doing so blocks touch dispatch and makes neighbouring taps vanish.
     private fun updateAvroCompositionAsync() {
         val snapshot = avroBuffer.toString()
-        val generation = ++avroGeneration
-        avroExecutor.execute {
-            val converted = runCatching { Avro.convert(applicationContext, snapshot) }
-                .getOrDefault(snapshot)
-            handler.post {
-                if (generation != avroGeneration || mode != MODE_AVRO) return@post
-                latestAvroPreview = converted
-                currentInputConnection?.setComposingText(converted, 1)
-                scheduleSuggestionRefresh(converted)
+        enqueueAvroWork(AvroWork(++avroGeneration, snapshot))
+    }
+
+    private fun enqueueAvroWork(work: AvroWork) {
+        synchronized(avroWorkLock) {
+            pendingAvroWork = work
+            if (!avroWorkerRunning) {
+                avroWorkerRunning = true
+                avroExecutor.execute { drainAvroWork() }
             }
         }
     }
 
+    private fun drainAvroWork() {
+        while (true) {
+            val work = synchronized(avroWorkLock) {
+                val next = pendingAvroWork
+                pendingAvroWork = null
+                if (next == null) {
+                    avroWorkerRunning = false
+                    return
+                }
+                next
+            }
+            val converted = runCatching { Avro.convert(applicationContext, work.word) }.getOrDefault(work.word)
+            handler.post {
+                if (work.generation != avroGeneration || mode != MODE_AVRO) return@post
+                if (work.finalizeWord) {
+                    currentInputConnection?.commitText(converted + work.ending.orEmpty(), 1)
+                    avroFinalizing = false
+                    latestAvroPreview = ""
+                    latestAvroSnapshot = ""
+                    refreshSuggestionRow()
+                    drainDeferredKeyCodes()
+                } else if (work.word == avroBuffer.toString()) {
+                    latestAvroPreview = converted
+                    latestAvroSnapshot = work.word
+                    currentInputConnection?.setComposingText(converted, 1)
+                    scheduleSuggestionRefresh(converted)
+                }
+            }
+        }
+    }
     private fun typeUniJoy(key: Char) {
         val ic = currentInputConnection ?: return
         if (uniJoyHasantaPending) {
