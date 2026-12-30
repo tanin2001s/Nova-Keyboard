@@ -123,7 +123,7 @@ class SettingsActivity : Activity() {
 
         section(box, "TEXT TOOLS")
         box.addView(TextView(this).apply {
-            text = "Nova includes offline typo and basic grammar rules. It does not send your typing to an AI server. Full generative AI rewriting requires an external AI provider and is not included in this offline build."
+            text = "Offline typing, Avro conversion, UniJoy conversion, and local word suggestions run on your phone. Optional Grammar, Live Translate, and AI Ask tools send only the text you submit to Nova's online AI service; normal keystrokes are not sent to that service."
             textSize = 13f
             setTextColor(Color.rgb(90, 99, 112))
             setPadding(0, dp(3), 0, dp(12))
