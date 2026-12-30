@@ -272,7 +272,7 @@ class NovaInputMethodService : InputMethodService() {
             val loadedTheme = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
             val loadedHeight = prefs.getInt("keyboard_height", 95).coerceIn(75, 115)
             val loadedNumbers = prefs.getBoolean("number_row", false)
-            val loadedLongPress = prefs.getBoolean("long_press_symbols", true)
+            val loadedLongPress = prefs.getBoolean("long_press_symbols", false)
             val loadedAutoCorrect = prefs.getBoolean("auto_correct", true)
             val loadedHaptic = prefs.getBoolean("haptic", false)
             handler.post {
