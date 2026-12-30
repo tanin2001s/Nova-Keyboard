@@ -71,6 +71,9 @@ object AvroDictionary {
         index
     }
 
+    /** Build the prefix index off the UI thread before first use. */
+    fun warmUp() { prefixIndex.size }
+
     fun suggest(input: String, limit: Int = 4): List<String> {
         val query = input.trim().lowercase(Locale.ROOT)
         if (query.length < 2 || limit <= 0) return emptyList()
