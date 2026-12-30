@@ -66,6 +66,6 @@ object UniJoy {
 
     private fun String.codePointBeforeOrNull(): Int? {
         if (isEmpty()) return null
-        return codePointBefore(length)
+        return last().code
     }
 }
