@@ -1,6 +1,8 @@
 package com.tanin.novakeyboard
 
+import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.pm.PackageManager
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -16,6 +18,10 @@ import android.text.style.RelativeSizeSpan
 import android.text.style.SuperscriptSpan
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -73,6 +79,8 @@ class NovaInputMethodService : InputMethodService() {
     private val deferredKeyCodes = ArrayDeque<String>()
     private var suggestionGeneration = 0
     private var typingActive = false
+    private var voiceActive = false
+    private var speechRecognizer: SpeechRecognizer? = null
     private val typingIdle = Runnable { typingActive = false; renderSuggestionRow(emptyList()) }
     private var backspacePressed = false
     private var backspaceLongPressed = false
@@ -255,6 +263,8 @@ class NovaInputMethodService : InputMethodService() {
         handler.removeCallbacks(deleteRepeat)
         handler.removeCallbacks(suggestionRefresh)
         handler.removeCallbacks(typingIdle)
+        speechRecognizer?.destroy()
+        speechRecognizer = null
         avroGeneration++
         synchronized(avroWorkLock) { pendingAvroWork = null }
         avroExecutor.shutdownNow()
@@ -1399,17 +1409,106 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun launchVoiceInput() {
+        if (Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "First enable microphone permission in Nova Settings.", Toast.LENGTH_LONG).show()
+            startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        if (voiceActive) {
+            speechRecognizer?.stopListening()
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "No speech recognition service is available.", Toast.LENGTH_LONG).show()
+            return
+        }
         clipboardVisible = false
         emojiVisible = false
         moreVisible = false
         val language = if (mode == MODE_ENGLISH) "en-US" else "bn-BD"
-        try {
-            startActivity(Intent(this, VoiceInputActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(VoiceInputActivity.EXTRA_LANGUAGE, language))
-        } catch (_: Exception) {
-            Toast.makeText(this, "Voice typing is unavailable.", Toast.LENGTH_LONG).show()
+        runCatching {
+            speechRecognizer?.destroy()
+            speechRecognizer = if (Build.VERSION.SDK_INT >= 31 &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    voiceActive = true
+                    showVoiceStatus("Listening…")
+                }
+                override fun onBeginningOfSpeech() { showVoiceStatus("Listening…") }
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { showVoiceStatus("Processing…") }
+                override fun onError(error: Int) {
+                    voiceActive = false
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
+                    renderToolbarActions(suggestionRow ?: return)
+                    if (error != SpeechRecognizer.ERROR_NO_MATCH &&
+                        error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        Toast.makeText(this@NovaInputMethodService, "Voice input stopped. Try again.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                override fun onResults(results: Bundle?) {
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    voiceActive = false
+                    speechRecognizer?.destroy()
+                    speechRecognizer = null
+                    if (spoken.isNotEmpty()) commitTextAfterComposition(spoken)
+                    suggestionRow?.let { renderToolbarActions(it) }
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull().orEmpty()
+                    if (partial.isNotBlank()) showVoiceStatus(partial)
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+            voiceActive = true
+            showVoiceStatus("Starting microphone…")
+            speechRecognizer?.startListening(request)
+        }.onFailure {
+            voiceActive = false
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+            suggestionRow?.let { row -> renderToolbarActions(row) }
+            Toast.makeText(this, "Could not start voice typing.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun showVoiceStatus(status: String) {
+        val row = suggestionRow ?: return
+        row.removeAllViews()
+        row.visibility = View.VISIBLE
+        row.layoutParams = row.layoutParams.apply { height = keyDp(38) }
+        val text = TextView(this).apply {
+            this.text = status
+            textSize = 12f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(palette.accent)
+            maxLines = 1
+            setPadding(dp(8), 0, dp(4), 0)
+        }
+        row.addView(text, LinearLayout.LayoutParams(0, keyDp(36), 1f))
+        row.addView(keyView("Stop", 12f) {
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+            voiceActive = false
+            renderToolbarActions(row)
+        }, LinearLayout.LayoutParams(dp(62), keyDp(34)).apply { setMargins(dp(2), dp(2), dp(3), dp(2)) })
     }
 
     private fun commitTextAfterComposition(text: String) {
