@@ -101,7 +101,7 @@ class NovaInputMethodService : InputMethodService() {
     private var themeIndex = 0
     private var keyboardHeight = 90
     private var numberRowEnabled = false
-    private var longPressSymbolsEnabled = true
+    private var longPressSymbolsEnabled = false
     private var autoCorrectEnabled = true
     private var hapticEnabled = false
     private val palette: Palette get() = palettes[themeIndex]
