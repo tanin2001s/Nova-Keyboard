@@ -60,9 +60,9 @@ object BanglaWordDictionary {
                     if (word < query) {
                         val next = raf.filePointer
                         if (next <= low) break
-                        low = next
+                        low = minOf(next, high)
                     } else {
-                        high = lineStart
+                        high = if (lineStart < high) lineStart else middle
                     }
                 }
             }
