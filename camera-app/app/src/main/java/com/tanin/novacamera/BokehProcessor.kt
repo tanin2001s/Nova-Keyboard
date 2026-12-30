@@ -2,6 +2,7 @@ package com.tanin.novacamera
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import java.nio.ByteOrder
 import com.google.mlkit.vision.segmentation.SegmentationMask
 import kotlin.math.max
 import kotlin.math.min
@@ -31,7 +32,7 @@ object BokehProcessor {
 
         val maskWidth = mask.width
         val maskHeight = mask.height
-        val maskBuffer = mask.buffer.duplicate()
+        val maskBuffer = mask.buffer.duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer()
         maskBuffer.rewind()
         val maskValues = FloatArray(maskBuffer.remaining())
         maskBuffer.get(maskValues)
