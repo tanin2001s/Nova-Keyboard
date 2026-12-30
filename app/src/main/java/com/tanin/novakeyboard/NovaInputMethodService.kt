@@ -479,7 +479,7 @@ class NovaInputMethodService : InputMethodService() {
             "Settings" to { startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) },
             "Theme" to { themeIndex = (themeIndex + 1) % palettes.size; saveTheme(); setInputView(buildKeyboard()) }
         ).forEach { (label, action) ->
-            strip.addView(keyView(label, 10f, action), LinearLayout.LayoutParams(0, keyDp(38), 1f).apply {
+            strip.addView(keyView(label, 10f, pressOnDown = true, action = action), LinearLayout.LayoutParams(0, keyDp(38), 1f).apply {
                 setMargins(dp(1), dp(2), dp(1), dp(2))
             })
         }
