@@ -1,0 +1,7 @@
+Nova Keyboard includes the Bangla word list from:
+https://github.com/tahmid02016/bangla-wordlist
+Pinned source revision: d3095ea05e5adcd55144e851d6aa1bb489af2e34
+The source project reports 454,650 sorted Bengali words.
+
+License: The Unlicense (public domain dedication).
+The list is downloaded and compressed during the GitHub Actions build.
