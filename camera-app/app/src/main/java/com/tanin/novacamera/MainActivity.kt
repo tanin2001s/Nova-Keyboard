@@ -261,11 +261,12 @@ class MainActivity : AppCompatActivity() {
                         processingExecutor.execute {
                             var finished: Bitmap? = null
                             try {
-                                finished = BokehProcessor.apply(bitmap, mask)
-                                val savedUri = saveFinalImage(finished)
+                                val finalPhoto = BokehProcessor.apply(bitmap, mask)
+                                finished = finalPhoto
+                                val savedUri = saveFinalImage(finalPhoto)
                                 runOnUiThread {
                                     latestPhotoUri = savedUri
-                                    latestButton.setImageBitmap(finished)
+                                    latestButton.setImageBitmap(finalPhoto)
                                     latestButton.scaleType = ImageView.ScaleType.CENTER_CROP
                                     processingOverlay.visibility = View.GONE
                                     captureButton.isEnabled = true
