@@ -1386,7 +1386,6 @@ class NovaInputMethodService : InputMethodService() {
                 .putString(HISTORY_KEY, array.toString()).apply()
         }
     }
-
     private fun saveTheme() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt("theme", themeIndex).apply()
     }
