@@ -1142,6 +1142,10 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun backspace() {
+        if (avroFinalizing || englishCorrectionPending) {
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(KEY_BACKSPACE)
+            return
+        }
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)?.length ?: 0
         if (selected > 0) {
@@ -1211,31 +1215,69 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun finishComposition(ending: String = "") {
         val ic = currentInputConnection ?: return
-        if (avroBuffer.isNotEmpty()) {
-            // Invalidate queued background parses before committing the final text.
-            avroGeneration++
-            val converted = runCatching { Avro.convert(this, avroBuffer.toString()) }
-                .getOrDefault(avroBuffer.toString())
-            ic.commitText(converted + ending, 1)
+        if (mode == MODE_AVRO && avroBuffer.isNotEmpty()) {
+            val word = avroBuffer.toString()
+            val cached = if (latestAvroSnapshot == word) latestAvroPreview else null
+            val generation = ++avroGeneration
+            synchronized(avroWorkLock) { pendingAvroWork = null }
             avroBuffer.setLength(0)
             latestAvroPreview = ""
-        } else if (ending.isNotEmpty()) {
-            if (mode == MODE_ENGLISH && shouldAutoCorrect() && ending in listOf(" ", ".", ",", "!", "?", ";", ":")) {
-                commitEnglishWordCorrection()
+            latestAvroSnapshot = ""
+            if (cached != null) {
+                ic.commitText(cached + ending, 1)
+            } else {
+                avroFinalizing = true
+                enqueueAvroWork(AvroWork(generation, word, ending, finalizeWord = true))
+                return
             }
-            if (mode == MODE_ENGLISH && ending == " ") {
-                ensureEnglishPunctuationSpacing()
-            }
-            ic.commitText(ending, 1)
-            if (mode == MODE_ENGLISH && ending in listOf(".", "!", "?", "\n")) shouldCapNextEnglish = true
+            refreshSuggestionRow()
+            return
         }
         if (uniJoyHasantaPending) {
             ic.commitText("্", 1)
             uniJoyHasantaPending = false
         }
+        if (ending.isNotEmpty()) {
+            val shouldCheck = ending in listOf(" ", ".", ",", "!", "?", ";", ":")
+            if (mode == MODE_ENGLISH && shouldAutoCorrect() && shouldCheck) {
+                val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
+                val generation = ++englishCorrectionGeneration
+                englishCorrectionPending = true
+                correctionExecutor.execute {
+                    val match = Regex("([A-Za-z']+)$").find(before)
+                    val original = match?.groupValues?.get(1).orEmpty()
+                    val correction = englishCorrections[original.lowercase(Locale.ROOT)]
+                    val replacement = if (correction != null && original.firstOrNull()?.isUpperCase() == true) {
+                        correction.replaceFirstChar { it.uppercase(Locale.ROOT) }
+                    } else correction
+                    handler.post {
+                        if (generation != englishCorrectionGeneration) return@post
+                        val active = currentInputConnection
+                        if (active != null && replacement != null && original.isNotEmpty()) {
+                            active.deleteSurroundingText(original.length, 0)
+                            active.commitText(replacement, 1)
+                        }
+                        active?.commitText(ending, 1)
+                        if (ending in listOf(".", "!", "?", "\n")) shouldCapNextEnglish = true
+                        englishCorrectionPending = false
+                        refreshSuggestionRow()
+                        drainDeferredKeyCodes()
+                    }
+                }
+                return
+            }
+            if (mode == MODE_ENGLISH && ending == " ") ensureEnglishPunctuationSpacing()
+            ic.commitText(ending, 1)
+            if (mode == MODE_ENGLISH && ending in listOf(".", "!", "?", "\n")) shouldCapNextEnglish = true
+        }
         refreshSuggestionRow()
     }
 
+    private fun drainDeferredKeyCodes() {
+        while (!avroFinalizing && !englishCorrectionPending && deferredKeyCodes.isNotEmpty()) {
+            press(deferredKeyCodes.removeFirst())
+        }
+    }
     private fun shouldAutoCorrect(): Boolean {
         if (!autoCorrectEnabled) return false
         val info = currentInputEditorInfo ?: return false
@@ -1341,7 +1383,15 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun cycleMode(direction: Int) {
+        if (avroFinalizing || englishCorrectionPending) {
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(if (direction > 0) KEY_CYCLE_NEXT else KEY_CYCLE_PREVIOUS)
+            return
+        }
         finishComposition()
+        if (avroFinalizing || englishCorrectionPending) {
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(if (direction > 0) KEY_CYCLE_NEXT else KEY_CYCLE_PREVIOUS)
+            return
+        }
         mode = (mode + direction + modeNames.size) % modeNames.size
         shift = false
         symbolsPage = 0
