@@ -50,4 +50,22 @@ object UniJoy {
     fun isVowelSignKey(key: Char): Boolean = key in independentVowels.keys
 
     fun independentVowel(key: Char): String = independentVowels[key] ?: map(key)
+
+    /**
+     * Vowel keys represent dependent signs after a Bengali consonant, but
+     * must produce independent vowels at the beginning of a word or after
+     * whitespace/punctuation. This mirrors the contextual behaviour expected
+     * from a mobile fixed-layout keyboard.
+     */
+    fun mapForContext(key: Char, textBeforeCursor: String): String {
+        if (!isVowelSignKey(key)) return map(key)
+        val last = textBeforeCursor.codePointBeforeOrNull() ?: return independentVowel(key)
+        val isBengaliConsonant = last in 0x0995..0x09B9 || last in 0x09DC..0x09DF || last in 0x09F0..0x09F1
+        return if (isBengaliConsonant) map(key) else independentVowel(key)
+    }
+
+    private fun String.codePointBeforeOrNull(): Int? {
+        if (isEmpty()) return null
+        return codePointBefore(length)
+    }
 }
