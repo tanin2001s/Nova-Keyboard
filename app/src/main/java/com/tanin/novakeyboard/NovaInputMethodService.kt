@@ -199,8 +199,7 @@ class NovaInputMethodService : InputMethodService() {
                 VoiceInputActivity.ACTION_VOICE_RESULT -> {
                     val spokenText = intent.getStringExtra(VoiceInputActivity.EXTRA_TEXT)?.trim().orEmpty()
                     if (spokenText.isNotEmpty()) {
-                        finishComposition()
-                        currentInputConnection?.commitText(spokenText, 1)
+                        commitTextAfterComposition(spokenText)
                         Toast.makeText(this@NovaInputMethodService, "Voice text inserted", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -638,8 +637,7 @@ class NovaInputMethodService : InputMethodService() {
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         clipboardHistory.take(10).forEach { item ->
             strip.addView(keyView(item.replace("\n", " ").take(22), 11f) {
-                finishComposition()
-                currentInputConnection?.commitText(item, 1)
+                commitTextAfterComposition(item)
                 clipboardVisible = false
                 setInputView(buildKeyboard())
             }, LinearLayout.LayoutParams(dp(92), keyDp(37)).apply { setMargins(dp(2), 0, dp(2), 0) })
@@ -667,8 +665,7 @@ class NovaInputMethodService : InputMethodService() {
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("😀","😂","🥰","😍","😊","😎","😭","🙏","❤️","👍","🔥","✨","🎉","🙂","😉","🤔","✅","🎯").forEach { emoji ->
             strip.addView(keyView(emoji) {
-                finishComposition()
-                currentInputConnection?.commitText(emoji, 1)
+                commitTextAfterComposition(emoji)
                 emojiVisible = false
                 setInputView(buildKeyboard())
             }, LinearLayout.LayoutParams(keyDp(39), keyDp(37)).apply { setMargins(dp(1), 0, dp(1), 0) })
@@ -698,8 +695,7 @@ class NovaInputMethodService : InputMethodService() {
                 if (longPressSymbolsEnabled) {
                     textView.setOnLongClickListener {
                         if (hapticEnabled) textView.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                        finishComposition()
-                        currentInputConnection?.commitText(symbolHints[code[0]] ?: "", 1)
+                        commitTextAfterComposition(symbolHints[code[0]] ?: "")
                         true
                     }
                 }
@@ -1366,6 +1362,14 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun startVoiceInput() {
         finishComposition()
+        if (avroFinalizing || englishCorrectionPending) {
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(KEY_START_VOICE)
+            return
+        }
+        launchVoiceInput()
+    }
+
+    private fun launchVoiceInput() {
         clipboardVisible = false
         emojiVisible = false
         moreVisible = false
@@ -1379,6 +1383,14 @@ class NovaInputMethodService : InputMethodService() {
         }
     }
 
+    private fun commitTextAfterComposition(text: String) {
+        finishComposition()
+        if (avroFinalizing || englishCorrectionPending) {
+            if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(KEY_COMMIT_TEXT_PREFIX + text)
+        } else {
+            currentInputConnection?.commitText(text, 1)
+        }
+    }
     private fun rememberClipboard() {
         clipboardExecutor.execute {
             val clip = clipboardManager.primaryClip ?: return@execute
