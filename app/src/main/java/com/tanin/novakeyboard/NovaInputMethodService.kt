@@ -337,7 +337,7 @@ class NovaInputMethodService : InputMethodService() {
         primaryKeyBindings.clear()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(dp(3), dp(2), dp(3), dp(2))
             setBackgroundColor(palette.background)
             setMotionEventSplittingEnabled(true)
             clipChildren = false
@@ -696,6 +696,9 @@ class NovaInputMethodService : InputMethodService() {
             setMotionEventSplittingEnabled(true)
             clipChildren = false
             clipToPadding = false
+            // Match Gboard's staggered QWERTY geometry: the home row is inset.
+            val inset = when (rowIndex) { 1 -> dp(17); else -> dp(2) }
+            setPadding(inset, 0, inset, 0)
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
@@ -722,8 +725,9 @@ class NovaInputMethodService : InputMethodService() {
                 code == KEY_SHIFT || code == KEY_BACKSPACE -> 1.35f
                 else -> 1f
             }
-            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 43), weight).apply {
-                setMargins(0, dp(1), 0, dp(1))
+            line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 40), weight).apply {
+                // Visible separation gives every key its own tactile target, like Gboard.
+                setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
         return line
@@ -793,10 +797,15 @@ class NovaInputMethodService : InputMethodService() {
                 KEY_EMOJI -> 1.05f
                 else -> 0.8f
             }
-            val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, when (code) { KEY_ENTER -> 20f; KEY_SPACE -> 11f; else -> 16f }) { press(code) }
+            val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, when (code) { KEY_ENTER -> 25f; KEY_SPACE -> 11f; else -> 16f }) { press(code) }
+            if (code == KEY_ENTER && view is TextView) {
+                view.background = roundedDrawable(palette.accent, 22f)
+                view.setTextColor(Color.WHITE)
+                view.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            }
             if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
-            row.addView(view, LinearLayout.LayoutParams(0, keyDp(44), weight).apply {
-                setMargins(0, dp(1), 0, dp(1))
+            row.addView(view, LinearLayout.LayoutParams(0, keyDp(40), weight).apply {
+                setMargins(dp(2), dp(2), dp(2), dp(2))
             })
         }
         return row
@@ -941,8 +950,8 @@ class NovaInputMethodService : InputMethodService() {
                             true
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            val inside = event.x >= -dp(8) && event.x <= target.width + dp(8) &&
-                                event.y >= -dp(8) && event.y <= target.height + dp(8)
+                            val inside = event.x >= -dp(13) && event.x <= target.width + dp(13) &&
+                                event.y >= -dp(13) && event.y <= target.height + dp(13)
                             target.isPressed = inside
                             true
                         }
@@ -991,10 +1000,10 @@ class NovaInputMethodService : InputMethodService() {
         suggestionExecutor.execute {
             val suggestions = when {
                 modeSnapshot == MODE_AVRO && wordSnapshot.isNotEmpty() ->
-                    (listOf(previewSnapshot) + AvroDictionary.suggest(wordSnapshot)).filter { it.isNotBlank() }.distinct().take(4)
+                    (listOf(previewSnapshot) + AvroDictionary.suggest(wordSnapshot)).filter { it.isNotBlank() }.distinct().take(3)
                 modeSnapshot == MODE_UNIJOY && banglaBefore.isNotEmpty() -> {
                     val word = Regex("([\\u0980-\\u09FF]+)$").find(banglaBefore)?.groupValues?.get(1).orEmpty()
-                    if (word.length >= 2) BanglaWordDictionary.suggest(this@NovaInputMethodService, word, 4) else emptyList()
+                    if (word.length >= 2) BanglaWordDictionary.suggest(this@NovaInputMethodService, word, 3) else emptyList()
                 }
                 modeSnapshot == MODE_ENGLISH && englishBefore.isNotEmpty() -> {
                     val word = Regex("([A-Za-z']+)$").find(englishBefore)?.groupValues?.get(1).orEmpty()
