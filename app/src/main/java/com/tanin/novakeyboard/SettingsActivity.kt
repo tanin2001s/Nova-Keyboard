@@ -1,6 +1,8 @@
 package com.tanin.novakeyboard
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -69,6 +71,12 @@ class SettingsActivity : Activity() {
         box.addView(actionButton("Choose Nova Keyboard") {
             (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
         })
+        box.addView(actionButton("Enable in-keyboard voice typing") {
+            if (android.os.Build.VERSION.SDK_INT >= 23 &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 732)
+            }
+        })
 
         section(box, "KEYBOARD LAYOUT")
         heightLabel = TextView(this).apply {
@@ -133,7 +141,7 @@ class SettingsActivity : Activity() {
             notifyKeyboardSettingsChanged()
         })
         box.addView(TextView(this).apply {
-            text = "Privacy: keyboard text stays on-device. Voice typing opens the speech-recognition service installed on your phone; that service may have its own privacy and network behavior."
+            text = "Privacy: normal keystrokes and local suggestions stay on-device. In-keyboard voice typing uses the speech-recognition service available on your phone; if on-device recognition is supported, Nova prefers it. Otherwise the provider may use its own network service."
             textSize = 12f
             setTextColor(Color.rgb(105, 112, 124))
             setPadding(0, dp(16), 0, 0)
