@@ -941,20 +941,33 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun refreshSuggestionRow(avroPreview: String? = null) {
         val row = suggestionRow ?: return
-        val suggestions = when {
-            mode == MODE_AVRO && avroBuffer.isNotEmpty() -> {
-                val converted = avroPreview ?: latestAvroPreview
-                (listOf(converted) + AvroDictionary.suggest(avroBuffer.toString()))
-                    .filter { it.isNotBlank() }.distinct().take(4)
+        val modeSnapshot = mode
+        val wordSnapshot = avroBuffer.toString()
+        val previewSnapshot = avroPreview ?: latestAvroPreview
+        val englishBefore = if (modeSnapshot == MODE_ENGLISH && shouldAutoCorrect()) {
+            currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
+        } else ""
+        val generation = ++suggestionGeneration
+        suggestionExecutor.execute {
+            val suggestions = when {
+                modeSnapshot == MODE_AVRO && wordSnapshot.isNotEmpty() ->
+                    (listOf(previewSnapshot) + AvroDictionary.suggest(wordSnapshot)).filter { it.isNotBlank() }.distinct().take(4)
+                modeSnapshot == MODE_ENGLISH && englishBefore.isNotEmpty() -> {
+                    val word = Regex("([A-Za-z']+)$").find(englishBefore)?.groupValues?.get(1).orEmpty()
+                    val correction = englishCorrections[word.lowercase(Locale.ROOT)]
+                    if (word.isNotEmpty() && correction != null) listOf(word, correction) else emptyList()
+                }
+                else -> emptyList()
             }
-            mode == MODE_ENGLISH && shouldAutoCorrect() -> {
-                val before = currentInputConnection?.getTextBeforeCursor(80, 0)?.toString().orEmpty()
-                val word = Regex("([A-Za-z']+)$").find(before)?.groupValues?.get(1).orEmpty()
-                val correction = englishCorrections[word.lowercase(Locale.ROOT)]
-                if (word.isNotEmpty() && correction != null) listOf(word, correction) else emptyList()
+            handler.post {
+                if (generation != suggestionGeneration || row !== suggestionRow) return@post
+                renderSuggestionRow(suggestions)
             }
-            else -> emptyList()
         }
+    }
+
+    private fun renderSuggestionRow(suggestions: List<String>) {
+        val row = suggestionRow ?: return
         val existing = (0 until row.childCount).mapNotNull { (row.getChildAt(it) as? TextView)?.text?.toString() }
         if (existing == suggestions) return
         row.removeAllViews()
@@ -968,13 +981,9 @@ class NovaInputMethodService : InputMethodService() {
         suggestions.forEach { candidate ->
             row.addView(keyView(candidate, 13f) {
                 if (mode == MODE_AVRO) commitAvroCandidate(candidate) else commitEnglishSuggestion(candidate)
-            },
-                LinearLayout.LayoutParams(0, keyDp(27), 1f).apply {
-                    setMargins(dp(2), dp(1), dp(2), dp(1))
-                })
+            }, LinearLayout.LayoutParams(0, keyDp(27), 1f).apply { setMargins(0, dp(1), 0, dp(1)) })
         }
     }
-
     private fun commitEnglishSuggestion(candidate: String) {
         val ic = currentInputConnection ?: return
         val before = ic.getTextBeforeCursor(100, 0)?.toString().orEmpty()
