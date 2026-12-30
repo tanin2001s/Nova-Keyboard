@@ -72,6 +72,8 @@ class NovaInputMethodService : InputMethodService() {
     private var englishCorrectionGeneration = 0
     private val deferredKeyCodes = ArrayDeque<String>()
     private var suggestionGeneration = 0
+    private var typingActive = false
+    private val typingIdle = Runnable { typingActive = false; renderSuggestionRow(emptyList()) }
     private var backspacePressed = false
     private var backspaceLongPressed = false
     private var backspaceGestureHandled = false
@@ -99,7 +101,7 @@ class NovaInputMethodService : InputMethodService() {
         Palette("Forest", Color.rgb(19, 39, 33), Color.rgb(43, 76, 63), Color.WHITE, Color.rgb(117, 216, 160))
     )
     private var themeIndex = 0
-    private var keyboardHeight = 90
+    private var keyboardHeight = 105
     private var numberRowEnabled = false
     private var longPressSymbolsEnabled = false
     private var autoCorrectEnabled = true
@@ -252,6 +254,7 @@ class NovaInputMethodService : InputMethodService() {
     override fun onDestroy() {
         handler.removeCallbacks(deleteRepeat)
         handler.removeCallbacks(suggestionRefresh)
+        handler.removeCallbacks(typingIdle)
         avroGeneration++
         synchronized(avroWorkLock) { pendingAvroWork = null }
         avroExecutor.shutdownNow()
@@ -271,7 +274,7 @@ class NovaInputMethodService : InputMethodService() {
         storageExecutor.execute {
             val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
             val loadedTheme = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
-            val loadedHeight = prefs.getInt("keyboard_height", 95).coerceIn(75, 115)
+            val loadedHeight = prefs.getInt("keyboard_height", 105).coerceIn(75, 115)
             val loadedNumbers = prefs.getBoolean("number_row", false)
             val loadedLongPress = prefs.getBoolean("long_press_symbols", false)
             val loadedAutoCorrect = prefs.getBoolean("auto_correct", true)
@@ -329,30 +332,17 @@ class NovaInputMethodService : InputMethodService() {
             clipToPadding = false
         }
 
-        // Slim action strip: no redundant globe or oversized settings key.
+        // A single fixed-height strip alternates between actions and candidates.
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setMotionEventSplittingEnabled(true)
         }
-        toolbar.addView(toolbarIconWeighted(R.drawable.ic_grid, "More tools") {
-            moreVisible = !moreVisible
-            clipboardVisible = false
-            emojiVisible = false
-            setInputView(buildKeyboard())
-        })
-        toolbar.addView(toolbarIconWeighted(R.drawable.ic_settings, "Settings") {
-            startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        })
-        toolbar.addView(toolbarIconWeighted(R.drawable.ic_translate, "Live Translate") { openAiPanel("translate") })
-        toolbar.addView(toolbarIconWeighted(R.drawable.ic_clipboard, "Clipboard") {
-            clipboardVisible = !clipboardVisible
-            emojiVisible = false
-            moreVisible = false
-            setInputView(buildKeyboard())
-        })
-        toolbar.addView(toolbarIconWeighted(R.drawable.ic_mic, "Voice typing") { startVoiceInput() })
-        root.addView(toolbar)
+        suggestionRow = toolbar
+        renderToolbarActions(toolbar)
+        root.addView(toolbar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, keyDp(38)
+        ))
 
         if (moreVisible) {
             root.addView(buildMorePanel())
@@ -361,14 +351,6 @@ class NovaInputMethodService : InputMethodService() {
         } else if (emojiVisible) {
             root.addView(buildEmojiPanel())
         }
-
-        suggestionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        root.addView(suggestionRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0
-        ))
         refreshSuggestionRow()
 
         if (numberRowEnabled && !symbolsPageIsActive()) {
@@ -399,6 +381,26 @@ class NovaInputMethodService : InputMethodService() {
     }
 
     private fun symbolsPageIsActive() = symbolsPage != 0
+
+    private fun renderToolbarActions(row: LinearLayout) {
+        row.removeAllViews()
+        row.visibility = View.VISIBLE
+        row.layoutParams = row.layoutParams?.apply { height = keyDp(38) }
+            ?: LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, keyDp(38))
+        row.addView(toolbarIconWeighted(R.drawable.ic_grid, "More tools") {
+            moreVisible = !moreVisible; clipboardVisible = false; emojiVisible = false
+            setInputView(buildKeyboard())
+        })
+        row.addView(toolbarIconWeighted(R.drawable.ic_settings, "Settings") {
+            startActivity(Intent(this@NovaInputMethodService, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        })
+        row.addView(toolbarIconWeighted(R.drawable.ic_translate, "Live Translate") { openAiPanel("translate") })
+        row.addView(toolbarIconWeighted(R.drawable.ic_clipboard, "Clipboard") {
+            clipboardVisible = !clipboardVisible; emojiVisible = false; moreVisible = false
+            setInputView(buildKeyboard())
+        })
+        row.addView(toolbarIconWeighted(R.drawable.ic_mic, "Voice typing") { startVoiceInput() })
+    }
 
     private fun toolbarIconWeighted(icon: Int, description: String, action: () -> Unit): View {
         return ImageView(this).apply {
@@ -779,7 +781,7 @@ class NovaInputMethodService : InputMethodService() {
                 KEY_EMOJI -> 1.05f
                 else -> 0.8f
             }
-            val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
+            val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, when (code) { KEY_ENTER -> 20f; KEY_SPACE -> 11f; else -> 16f }) { press(code) }
             if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
             row.addView(view, LinearLayout.LayoutParams(0, keyDp(44), weight).apply {
                 setMargins(0, dp(1), 0, dp(1))
@@ -944,8 +946,11 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun scheduleSuggestionRefresh(avroPreview: String? = null) {
         pendingAvroPreview = avroPreview
+        typingActive = true
+        handler.removeCallbacks(typingIdle)
+        handler.postDelayed(typingIdle, 1100L)
         handler.removeCallbacks(suggestionRefresh)
-        handler.postDelayed(suggestionRefresh, 100L)
+        handler.postDelayed(suggestionRefresh, 70L)
     }
 
     private fun refreshSuggestionRow(avroPreview: String? = null) {
@@ -984,16 +989,13 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun renderSuggestionRow(suggestions: List<String>) {
         val row = suggestionRow ?: return
-        val existing = (0 until row.childCount).mapNotNull { (row.getChildAt(it) as? TextView)?.text?.toString() }
-        if (existing == suggestions) return
-        row.removeAllViews()
-        if (suggestions.isEmpty()) {
-            row.visibility = View.INVISIBLE
-            row.layoutParams = row.layoutParams.apply { height = 0 }
+        if (suggestions.isEmpty() && !typingActive) {
+            renderToolbarActions(row)
             return
         }
+        row.removeAllViews()
         row.visibility = View.VISIBLE
-        row.layoutParams = row.layoutParams.apply { height = keyDp(26) }
+        row.layoutParams = row.layoutParams.apply { height = keyDp(38) }
         suggestions.forEach { candidate ->
             row.addView(keyView(candidate, 13f) {
                 when (mode) {
@@ -1001,7 +1003,7 @@ class NovaInputMethodService : InputMethodService() {
                     MODE_UNIJOY -> commitBanglaSuggestion(candidate)
                     else -> commitEnglishSuggestion(candidate)
                 }
-            }, LinearLayout.LayoutParams(0, keyDp(27), 1f).apply { setMargins(0, dp(1), 0, dp(1)) })
+            }, LinearLayout.LayoutParams(0, keyDp(34), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
     }
     private fun commitEnglishSuggestion(candidate: String) {
@@ -1133,7 +1135,7 @@ class NovaInputMethodService : InputMethodService() {
 
     private fun typeAvro(value: String) {
         if (currentInputConnection == null) return
-        avroBuffer.append(value.lowercase(Locale.ROOT))
+        avroBuffer.append(value)
         updateAvroCompositionAsync()
     }
 
@@ -1479,7 +1481,14 @@ class NovaInputMethodService : InputMethodService() {
             if (deferredKeyCodes.size < 128) deferredKeyCodes.addLast(if (direction > 0) KEY_CYCLE_NEXT else KEY_CYCLE_PREVIOUS)
             return
         }
-        mode = (mode + direction + modeNames.size) % modeNames.size
+        // Left swipe from English: Avro first, then UniJoy.
+        mode = when (mode) {
+            MODE_ENGLISH -> if (direction < 0) MODE_AVRO else MODE_UNIJOY
+            MODE_AVRO -> if (direction < 0) MODE_UNIJOY else MODE_ENGLISH
+            else -> if (direction < 0) MODE_ENGLISH else MODE_AVRO
+        }
+        typingActive = false
+        handler.removeCallbacks(typingIdle)
         shift = false
         symbolsPage = 0
         setInputView(buildKeyboard())
