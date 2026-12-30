@@ -148,6 +148,16 @@ class SettingsActivity : Activity() {
         })
 
         setContentView(scroll)
+        if (intent.getBooleanExtra("request_mic_permission", false) &&
+            android.os.Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 732)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 732) finish()
     }
 
 
