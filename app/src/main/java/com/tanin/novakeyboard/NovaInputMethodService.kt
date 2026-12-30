@@ -23,6 +23,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -64,6 +65,9 @@ class NovaInputMethodService : InputMethodService() {
     private var backspaceDownX = 0f
     private var backspaceDownAt = 0L
     private var backspaceWordsDeleted = 0
+    private var backspaceTapHandled = false
+    private data class KeyboardKeyBinding(val code: String, val rowIndex: Int, val view: TextView)
+    private val primaryKeyBindings = mutableListOf<KeyboardKeyBinding>()
     private var aiPanelMode = ""
     private var aiSourceText = ""
     private var aiReplaceLength = 0
@@ -276,17 +280,21 @@ class NovaInputMethodService : InputMethodService() {
     private fun keyDp(value: Int): Int = dp((value * keyboardHeight / 100f).toInt().coerceAtLeast(1))
 
     private fun buildKeyboard(): View {
-        loadPreferences()
+        primaryKeyBindings.clear()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(3), dp(4), dp(4))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             setBackgroundColor(palette.background)
+            setMotionEventSplittingEnabled(true)
+            clipChildren = false
+            clipToPadding = false
         }
 
         // Slim action strip: no redundant globe or oversized settings key.
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setMotionEventSplittingEnabled(true)
         }
         toolbar.addView(toolbarIconWeighted(R.drawable.ic_grid, "More tools") {
             moreVisible = !moreVisible
@@ -634,16 +642,17 @@ class NovaInputMethodService : InputMethodService() {
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            if (rowIndex == 1) setPadding(dp(12), 0, dp(12), 0)
+            setMotionEventSplittingEnabled(true)
+            clipChildren = false
+            clipToPadding = false
         }
         codes.forEach { code ->
             val special = code == KEY_SHIFT || code == KEY_BACKSPACE
-            val displayed = if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isDigit() && symbolsPage == 0) {
-                if (shift) shiftedUniJoyNumbers[code[0]] ?: UniJoy.map(code[0]) else UniJoy.map(code[0])
-            } else if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
-                UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
-            } else keyLabel(code)
-            val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else keyView(displayed, if (compact) 12f else 17f) { press(code) }
+            val displayed = keyboardKeyLabel(code)
+            val supportsLongPress = !special && code.length == 1 && code[0].isLetter() && longPressSymbolsEnabled
+            val view: View = if (code == KEY_BACKSPACE) backspaceIcon() else
+                keyView(displayed, if (compact) 12f else 17f, pressOnDown = !supportsLongPress) { press(code) }
+            if (view is TextView && code != KEY_BACKSPACE) primaryKeyBindings.add(KeyboardKeyBinding(code, rowIndex, view))
             if (code == KEY_BACKSPACE) attachBackspaceGestures(view)
             if (!special && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
                 val textView = view as TextView
@@ -664,7 +673,7 @@ class NovaInputMethodService : InputMethodService() {
                 else -> 1f
             }
             line.addView(view, LinearLayout.LayoutParams(0, keyDp(if (compact) 23 else 43), weight).apply {
-                setMargins(dp(1), dp(2), dp(1), dp(2))
+                setMargins(0, dp(1), 0, dp(1))
             })
         }
         return line
@@ -715,6 +724,7 @@ class NovaInputMethodService : InputMethodService() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setMotionEventSplittingEnabled(true)
         }
         val keys = listOf(KEY_SYMBOLS, ",", KEY_EMOJI, KEY_SPACE, ".", KEY_ENTER)
         keys.forEach { code ->
@@ -734,7 +744,7 @@ class NovaInputMethodService : InputMethodService() {
             val view: View = if (code == KEY_EMOJI) emojiIcon() else keyView(label, if (code == KEY_SPACE) 11f else 16f) { press(code) }
             if (code == KEY_SPACE) attachSpaceGestures(view as TextView)
             row.addView(view, LinearLayout.LayoutParams(0, keyDp(44), weight).apply {
-                setMargins(dp(1), dp(2), dp(1), dp(2))
+                setMargins(0, dp(1), 0, dp(1))
             })
         }
         return row
@@ -820,7 +830,36 @@ class NovaInputMethodService : InputMethodService() {
         }
     }
 
-    private fun keyView(label: String, size: Float = 17f, action: () -> Unit): TextView {
+    private fun keyboardKeyLabel(code: String): String {
+        val special = code == KEY_SHIFT || code == KEY_BACKSPACE
+        return if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isDigit() && symbolsPage == 0) {
+            if (shift) shiftedUniJoyNumbers[code[0]] ?: UniJoy.map(code[0]) else UniJoy.map(code[0])
+        } else if (!special && mode == MODE_UNIJOY && code.length == 1 && code[0].isLetter() && symbolsPage == 0) {
+            UniJoy.map(if (shift) code.uppercase(Locale.ROOT)[0] else code[0])
+        } else keyLabel(code)
+    }
+
+    private fun updateKeyboardLabels() {
+        primaryKeyBindings.forEach { binding ->
+            val displayed = keyboardKeyLabel(binding.code)
+            binding.view.text = displayed
+            val hint = when {
+                binding.code.length == 1 && binding.code[0].isLetter() &&
+                    binding.rowIndex == 0 && mode == MODE_ENGLISH -> numberHints[binding.code[0]]
+                binding.code.length == 1 && binding.code[0].isLetter() &&
+                    longPressSymbolsEnabled -> symbolHints[binding.code[0]]
+                else -> null
+            }
+            if (hint != null) applySymbolHint(binding.view, displayed, hint)
+        }
+    }
+
+    private fun keyView(
+        label: String,
+        size: Float = 17f,
+        pressOnDown: Boolean = true,
+        action: () -> Unit
+    ): TextView {
         return TextView(this).apply {
             text = label
             textSize = size * keyboardHeight / 100f
@@ -828,16 +867,39 @@ class NovaInputMethodService : InputMethodService() {
             setTextColor(palette.foreground)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             background = roundedDrawable(palette.key)
-            // Per-key elevation creates dozens of independent hardware shadows.
-            // Flat keys keep the IME render path light on low-memory phones.
             elevation = 0f
             stateListAnimator = null
             isSoundEffectsEnabled = false
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                if (hapticEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
-                action()
+            if (pressOnDown) {
+                setOnClickListener { }
+                setOnTouchListener { target, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            target.isPressed = true
+                            action()
+                            if (hapticEnabled) target.post {
+                                if (target.isAttachedToWindow) target.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                            }
+                            true
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            target.isPressed = false
+                            target.performClick()
+                            true
+                        }
+                        MotionEvent.ACTION_CANCEL -> { target.isPressed = false; true }
+                        else -> true
+                    }
+                }
+            } else {
+                setOnClickListener {
+                    action()
+                    if (hapticEnabled) post {
+                        if (isAttachedToWindow) performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                }
             }
         }
     }
@@ -903,7 +965,7 @@ class NovaInputMethodService : InputMethodService() {
     private fun press(code: String) {
         val ic = currentInputConnection ?: return
         when (code) {
-            KEY_SHIFT -> { shift = !shift; setInputView(buildKeyboard()); return }
+            KEY_SHIFT -> { shift = !shift; updateKeyboardLabels(); return }
             KEY_SYMBOLS -> {
                 symbolsPage = when (symbolsPage) { 0 -> 1; 1 -> 2; else -> 0 }
                 shift = false
@@ -968,7 +1030,7 @@ class NovaInputMethodService : InputMethodService() {
 
         if (shift) {
             shift = false
-            setInputView(buildKeyboard())
+            updateKeyboardLabels()
         }
     }
 
