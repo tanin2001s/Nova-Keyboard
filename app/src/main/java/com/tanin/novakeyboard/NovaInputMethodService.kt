@@ -34,6 +34,7 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.ArrayDeque
 import java.util.concurrent.Executors
 import java.net.HttpURLConnection
 import java.net.URL
@@ -55,10 +56,22 @@ class NovaInputMethodService : InputMethodService() {
     private var receiverRegistered = false
     private val clipboardHistory = mutableListOf<String>()
     private val handler = Handler(Looper.getMainLooper())
-    private val avroExecutor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "Nova-Avro-Worker").apply { priority = Thread.NORM_PRIORITY }
-    }
+    private val avroExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "Nova-Avro-Worker").apply { priority = Thread.NORM_PRIORITY } }
+    private val suggestionExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "Nova-Suggestions").apply { priority = Thread.NORM_PRIORITY } }
+    private val correctionExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "Nova-Autocorrect").apply { priority = Thread.NORM_PRIORITY } }
+    private val clipboardExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "Nova-Clipboard").apply { priority = Thread.NORM_PRIORITY } }
+    private val storageExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "Nova-Storage").apply { priority = Thread.NORM_PRIORITY } }
+    private data class AvroWork(val generation: Int, val word: String, val ending: String? = null, val finalizeWord: Boolean = false)
+    private val avroWorkLock = Any()
+    private var pendingAvroWork: AvroWork? = null
+    private var avroWorkerRunning = false
     @Volatile private var avroGeneration = 0
+    private var latestAvroSnapshot = ""
+    private var avroFinalizing = false
+    private var englishCorrectionPending = false
+    private var englishCorrectionGeneration = 0
+    private val deferredKeyCodes = ArrayDeque<String>()
+    private var suggestionGeneration = 0
     private var backspacePressed = false
     private var backspaceLongPressed = false
     private var backspaceGestureHandled = false
@@ -180,9 +193,8 @@ class NovaInputMethodService : InputMethodService() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 ACTION_SETTINGS_CHANGED -> {
-                    loadPreferences()
+                    loadPreferencesAsync(refreshKeyboard = true)
                     loadClipboardHistory()
-                    setInputView(buildKeyboard())
                 }
                 VoiceInputActivity.ACTION_VOICE_RESULT -> {
                     val spokenText = intent.getStringExtra(VoiceInputActivity.EXTRA_TEXT)?.trim().orEmpty()
@@ -214,7 +226,7 @@ class NovaInputMethodService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
-        loadPreferences()
+        loadPreferencesAsync(refreshKeyboard = false)
         loadClipboardHistory()
         // Warm the Avro parser off the UI thread so the first Bangla keystroke
         // does not pay the JavaScript engine's initialisation cost.
@@ -237,6 +249,10 @@ class NovaInputMethodService : InputMethodService() {
         handler.removeCallbacks(suggestionRefresh)
         avroGeneration++
         avroExecutor.shutdownNow()
+        suggestionExecutor.shutdownNow()
+        correctionExecutor.shutdownNow()
+        clipboardExecutor.shutdown()
+        storageExecutor.shutdown()
         clipboardManager.removePrimaryClipChangedListener(clipboardListener)
         if (receiverRegistered) {
             unregisterReceiver(voiceReceiver)
@@ -245,14 +261,25 @@ class NovaInputMethodService : InputMethodService() {
         super.onDestroy()
     }
 
-    private fun loadPreferences() {
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        themeIndex = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
-        keyboardHeight = prefs.getInt("keyboard_height", 95).coerceIn(75, 115)
-        numberRowEnabled = prefs.getBoolean("number_row", false)
-        longPressSymbolsEnabled = prefs.getBoolean("long_press_symbols", true)
-        autoCorrectEnabled = prefs.getBoolean("auto_correct", true)
-        hapticEnabled = prefs.getBoolean("haptic", false)
+    private fun loadPreferencesAsync(refreshKeyboard: Boolean) {
+        storageExecutor.execute {
+            val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+            val loadedTheme = prefs.getInt("theme", 0).coerceIn(0, palettes.lastIndex)
+            val loadedHeight = prefs.getInt("keyboard_height", 95).coerceIn(75, 115)
+            val loadedNumbers = prefs.getBoolean("number_row", false)
+            val loadedLongPress = prefs.getBoolean("long_press_symbols", true)
+            val loadedAutoCorrect = prefs.getBoolean("auto_correct", true)
+            val loadedHaptic = prefs.getBoolean("haptic", false)
+            handler.post {
+                themeIndex = loadedTheme
+                keyboardHeight = loadedHeight
+                numberRowEnabled = loadedNumbers
+                longPressSymbolsEnabled = loadedLongPress
+                autoCorrectEnabled = loadedAutoCorrect
+                hapticEnabled = loadedHaptic
+                if (currentInputConnection != null) setInputView(buildKeyboard())
+            }
+        }
     }
 
     override fun onCreateInputView(): View = buildKeyboard()
