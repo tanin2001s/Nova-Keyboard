@@ -156,17 +156,18 @@ class MainActivity : AppCompatActivity() {
                 .build()
                 .also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
-            imageCapture = ImageCapture.Builder()
+            val photoCapture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setTargetRotation(rotation)
                 .build()
+            imageCapture = photoCapture
 
             provider.unbindAll()
             camera = provider.bindToLifecycle(
                 this,
                 selector,
                 preview,
-                imageCapture
+                photoCapture
             )
 
             torchEnabled = false
@@ -241,18 +242,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun processCapturedPhoto(tempFile: File) {
         processingExecutor.execute {
-            var source: Bitmap? = null
-            try {
-                source = decodeOrientedBitmap(tempFile)
+            val bitmap = try {
+                decodeOrientedBitmap(tempFile)
                     ?: throw IOException("The captured photo could not be opened.")
+            } catch (error: Exception) {
+                tempFile.delete()
+                finishProcessing("Could not prepare the photo: " + (error.message ?: "please try again"))
+                return@execute
+            }
 
-                val input = InputImage.fromBitmap(source, 0)
+            try {
+                val input = InputImage.fromBitmap(bitmap, 0)
                 segmenter.process(input)
                     .addOnSuccessListener { mask ->
+                        processingMessage.post {
+                            processingMessage.text = "Creating the background bokeh…"
+                        }
                         processingExecutor.execute {
+                            var finished: Bitmap? = null
                             try {
-                                processingMessage.text = "Creating the background bokeh…"
-                                val finished = BokehProcessor.apply(source, mask)
+                                finished = BokehProcessor.apply(bitmap, mask)
                                 val savedUri = saveFinalImage(finished)
                                 runOnUiThread {
                                     latestPhotoUri = savedUri
@@ -264,29 +273,29 @@ class MainActivity : AppCompatActivity() {
                                     topStatus.text = "FINISHED PHOTO SAVED  •  GALLERY"
                                     showMessage("Finished photo saved to Pictures / Nova Camera")
                                 }
-                                tempFile.delete()
-                                if (source != finished && !source.isRecycled) source.recycle()
                             } catch (error: Exception) {
-                                tempFile.delete()
-                                if (source != null && !source.isRecycled) source.recycle()
+                                if (finished != null && !finished.isRecycled) finished.recycle()
                                 finishProcessing(
                                     "Photo processing failed: " + (error.message ?: "please try again")
                                 )
+                            } finally {
+                                tempFile.delete()
+                                if (!bitmap.isRecycled) bitmap.recycle()
                             }
                         }
                     }
-                    .addOnFailureListener { error ->
+                    .addOnFailureListener {
                         tempFile.delete()
-                        if (source != null && !source.isRecycled) source.recycle()
+                        if (!bitmap.isRecycled) bitmap.recycle()
                         finishProcessing(
                             "Portrait model unavailable. Connect to the internet once, then retry."
                         )
                     }
             } catch (error: Exception) {
                 tempFile.delete()
-                if (source != null && !source.isRecycled) source.recycle()
+                if (!bitmap.isRecycled) bitmap.recycle()
                 finishProcessing(
-                    "Could not prepare the photo: " + (error.message ?: "please try again")
+                    "Photo processing failed: " + (error.message ?: "please try again")
                 )
             }
         }
