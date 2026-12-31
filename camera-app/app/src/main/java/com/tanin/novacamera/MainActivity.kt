@@ -11,12 +11,20 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.text.InputFilter
+import android.text.InputType
+import android.util.Base64
+import android.view.Gravity
 import android.view.Surface
 import android.view.View
+import android.graphics.drawable.GradientDrawable
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
@@ -47,12 +55,18 @@ class MainActivity : AppCompatActivity() {
             "https://nova-camera-ai.current-affairs-bd-tanin.workers.dev/api/edit"
         private const val MAX_MODEL_IMAGE_EDGE = 511
         private const val MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+        private const val MAX_PROMPT_CHARS = 1000
+        private const val SETTINGS_PREFS = "nova_camera_settings"
+        private const val PROMPT_KEY = "ai_edit_prompt"
+        private const val DEFAULT_AI_PROMPT =
+            "Clean up image and hard Bokeh effect. Preserve the original main subject, whether it is a person, animal, object, vehicle, building, or scenery. Keep the main subject sharp and detailed while creating strong, natural background bokeh. Improve clarity, lighting, colours, and contrast while preserving the original composition and important details. Do not add or remove objects or change the subject."
     }
 
     private lateinit var previewView: PreviewView
     private lateinit var topStatus: TextView
     private lateinit var flashButton: TextView
     private lateinit var switchButton: TextView
+    private lateinit var settingsButton: TextView
     private lateinit var lensLabel: TextView
     private lateinit var captureButton: FrameLayout
     private lateinit var latestButton: ImageView
@@ -91,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         topStatus = findViewById(R.id.topStatus)
         flashButton = findViewById(R.id.flashButton)
         switchButton = findViewById(R.id.switchButton)
+        settingsButton = findViewById(R.id.settingsButton)
         lensLabel = findViewById(R.id.lensLabel)
         captureButton = findViewById(R.id.captureButton)
         latestButton = findViewById(R.id.latestButton)
@@ -100,6 +115,7 @@ class MainActivity : AppCompatActivity() {
         previewView.scaleType = PreviewView.ScaleType.FILL_CENTER
         captureButton.setOnClickListener { capturePhoto() }
         switchButton.setOnClickListener { switchCamera() }
+        settingsButton.setOnClickListener { showAiPromptSettings() }
         flashButton.setOnClickListener { toggleFlash() }
         latestButton.setOnClickListener { openLatestPhoto() }
 
@@ -182,6 +198,89 @@ class MainActivity : AppCompatActivity() {
             topStatus.text = "CAMERA ERROR"
             showMessage("Unable to bind the camera: " + (error.message ?: "unknown error"))
         }
+    }
+
+    private fun currentAiPrompt(): String {
+        return getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+            .getString(PROMPT_KEY, DEFAULT_AI_PROMPT)
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_AI_PROMPT
+    }
+
+    private fun showAiPromptSettings() {
+        if (isProcessing) {
+            showMessage("Please wait until the current AI edit finishes.")
+            return
+        }
+
+        val promptInput = EditText(this).apply {
+            setText(currentAiPrompt())
+            setSelection(text.length)
+            hint = "Describe how Nova Camera should edit each photo"
+            minLines = 5
+            maxLines = 9
+            gravity = Gravity.TOP or Gravity.START
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            filters = arrayOf(InputFilter.LengthFilter(MAX_PROMPT_CHARS))
+            textSize = 14f
+            setPadding(16, 14, 16, 14)
+            background = GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(29, 25, 39))
+                setStroke(1, android.graphics.Color.rgb(105, 82, 139))
+                cornerRadius = 18f
+            }
+        }
+
+        val helper = TextView(this).apply {
+            text = "This prompt is saved on your phone and used for every new photo. Camera controls and image-saving behaviour stay the same."
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(177, 168, 193))
+            setPadding(2, 0, 2, 14)
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 8, 22, 0)
+            addView(helper)
+            addView(promptInput, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                resources.displayMetrics.density.let { (170 * it).toInt() }
+            ))
+        }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("AI Editing Prompt")
+            .setView(container)
+            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Reset", null)
+            .setPositiveButton("Save", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                promptInput.setText(DEFAULT_AI_PROMPT)
+                promptInput.setSelection(promptInput.text.length)
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val newPrompt = promptInput.text.toString().trim()
+                when {
+                    newPrompt.isEmpty() -> showMessage("Please enter an AI editing prompt.")
+                    newPrompt.length > MAX_PROMPT_CHARS ->
+                        showMessage("Prompt must be $MAX_PROMPT_CHARS characters or fewer.")
+                    else -> {
+                        getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+                            .edit()
+                            .putString(PROMPT_KEY, newPrompt)
+                            .apply()
+                        dialog.dismiss()
+                        showMessage("AI editing prompt saved.")
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun switchCamera() {
@@ -314,7 +413,12 @@ class MainActivity : AppCompatActivity() {
                 useCaches = false
                 setRequestProperty("Content-Type", "image/jpeg")
                 setRequestProperty("Accept", "image/png, image/jpeg, image/webp, application/json")
-                setRequestProperty("X-Nova-Camera-Client", "android-1.2")
+                setRequestProperty("X-Nova-Camera-Client", "android-1.3")
+                val encodedPrompt = Base64.encodeToString(
+                    currentAiPrompt().toByteArray(Charsets.UTF_8),
+                    Base64.NO_WRAP
+                )
+                setRequestProperty("X-Nova-Camera-Prompt", encodedPrompt)
                 setFixedLengthStreamingMode(payload.size)
             }
 
