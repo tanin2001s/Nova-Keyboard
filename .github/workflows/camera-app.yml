@@ -1,8 +1,8 @@
-name: Build Nova Camera APK
+name: Build and test Nova Camera AI APK
 
 on:
   push:
-    branches: [camera-app]
+    branches: [camera-ai]
     paths:
       - "camera-app/**"
       - ".github/workflows/camera-app.yml"
@@ -20,7 +20,7 @@ jobs:
         working-directory: camera-app
 
     steps:
-      - name: Check out camera-app branch
+      - name: Check out camera-ai branch
         uses: actions/checkout@v4
 
       - name: Set up Java
@@ -34,38 +34,129 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Run unit tests and build APK
+      - name: Check AI Worker source syntax
+        run: node --input-type=module --check < worker/index.js
+
+      - name: Check deployed AI Worker and demo
+        run: |
+          set -euo pipefail
+          AI_URL="https://nova-camera-ai.current-affairs-bd-tanin.workers.dev"
+          curl --fail --silent --show-error "$AI_URL/health" -o /tmp/nova-ai-health.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("/tmp/nova-ai-health.json").read_text())
+          assert data.get("ok") is True, data
+          assert data.get("model") == "@cf/black-forest-labs/flux-2-klein-4b", data
+          assert data.get("dailyNovaCameraLimit") == 20, data
+          print("AI Worker health passed:", data["model"])
+          PY
+          curl --fail --silent --show-error "$AI_URL/demo" -o /tmp/nova-ai-demo.html
+          grep -F "Clean up image and hard Bokeh effect" /tmp/nova-ai-demo.html
+
+      - name: Generate synthetic portrait for live AI smoke test
+        run: |
+          python3 - <<'PY'
+          import math, struct, zlib
+          from pathlib import Path
+
+          width, height = 383, 511
+
+          def chunk(kind, data):
+              return (struct.pack(">I", len(data)) + kind + data +
+                      struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
+
+          raw = bytearray()
+          for y in range(height):
+              raw.append(0)  # PNG filter: None
+              for x in range(width):
+                  # Soft blue/green background.
+                  r = int(176 - 22 * y / height + 8 * x / width)
+                  g = int(195 - 24 * y / height + 10 * x / width)
+                  b = int(211 - 13 * y / height)
+                  dx = (x - width * 0.5) / 78
+                  dy = (y - 205) / 104
+                  if dx * dx + dy * dy < 1:
+                      r, g, b = 187, 126, 91  # face
+                  if 150 < y < 255 and ((x - 191) / 83) ** 2 + ((y - 179) / 84) ** 2 < 1 and y < 184:
+                      r, g, b = 44, 31, 28  # hair
+                  if 295 < y < 350 and 153 < x < 231:
+                      r, g, b = 178, 116, 84  # neck
+                  if y > 328 and abs(x - 191) < (y - 315) * 0.9:
+                      r, g, b = 31, 33, 45  # shirt
+                  raw.extend((max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))))
+          image = (b"\x89PNG\r\n\x1a\n" +
+                   chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 2, 0, 0, 0)) +
+                   chunk(b"IDAT", zlib.compress(bytes(raw), 6)) +
+                   chunk(b"IEND", b""))
+          Path("/tmp/nova-ai-smoke.png").write_bytes(image)
+          assert len(image) < 2 * 1024 * 1024
+          print("Prepared synthetic portrait:", width, "x", height, len(image), "bytes")
+          PY
+
+      - name: Test real FLUX AI image editing endpoint
+        run: |
+          set -euo pipefail
+          AI_URL="https://nova-camera-ai.current-affairs-bd-tanin.workers.dev"
+          STATUS="$(curl --silent --show-error --max-time 240 \
+            -H "Content-Type: image/png" \
+            -H "Accept: image/png" \
+            -H "X-Nova-Camera-Client: github-ai-smoke-test" \
+            --data-binary "@/tmp/nova-ai-smoke.png" \
+            -o /tmp/nova-ai-result.png \
+            -w "%{http_code}" \
+            "$AI_URL/api/edit")"
+          if [[ "$STATUS" != "200" ]]; then
+            echo "AI endpoint returned HTTP $STATUS"
+            cat /tmp/nova-ai-result.png || true
+            exit 1
+          fi
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          image = Path("/tmp/nova-ai-result.png").read_bytes()
+          assert image.startswith(b"\x89PNG\r\n\x1a\n"), "AI response is not a PNG"
+          width, height = struct.unpack(">II", image[16:24])
+          assert width >= 256 and height >= 256, (width, height)
+          assert len(image) > 10000, len(image)
+          print(f"Live AI edit passed: {width}x{height}, {len(image):,} bytes")
+          PY
+
+      - name: Run Android tests and build APK
         run: gradle testDebugUnitTest assembleDebug --stacktrace
 
-      - name: Verify APK
+      - name: Verify APK, version and launcher logo
         run: |
           set -euo pipefail
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='2' versionName='1.1'"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='3' versionName='1.2'"
           unzip -l "$APK" | grep -F "res/drawable/ic_launcher.xml"
           mkdir -p dist
           cp "$APK" dist/Nova-Camera.apk
           sha256sum dist/Nova-Camera.apk
+          stat -c "APK size: %s bytes" dist/Nova-Camera.apk
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nova-camera-debug-apk
+          name: nova-camera-ai-apk
           path: camera-app/dist/Nova-Camera.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish direct APK release
-        if: github.ref == 'refs/heads/camera-app'
+        if: github.ref == 'refs/heads/camera-ai'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nova-camera-v1.1-build-${{ github.run_number }}
-          name: Nova Camera v1.1 (build ${{ github.run_number }})
+          tag_name: nova-camera-v1.2-build-${{ github.run_number }}
+          name: Nova Camera v1.2 (AI build ${{ github.run_number }})
           body: |
-            Personal-use Nova Camera APK.
-            Photos are processed on-device; only the finished image is saved.
+            Nova Camera v1.2 with FLUX.2 Klein 4B AI photo editing.
+            Fixed prompt: Clean up image and hard Bokeh effect.
+            Front/rear camera support. Only the finished AI-edited photo is saved.
+            Free usage cap: 20 images globally per UTC day, 10 per network IP.
           files: camera-app/dist/Nova-Camera.apk
           make_latest: false
