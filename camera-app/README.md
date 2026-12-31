@@ -50,3 +50,6 @@ gradle testDebugUnitTest assembleDebug
 ```
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the test/build task, checks the APK signature and package/version, and verifies that the Nova Camera launcher icon is packaged.
+
+
+Nova Camera v1.4: FLUX.2 Klein 9B free-tier editing, exact default prompt, and tap-to-focus/auto-exposure on preview tap.
