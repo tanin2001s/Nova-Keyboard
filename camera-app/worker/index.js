@@ -1,8 +1,8 @@
-const MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
+const MODEL = "@cf/black-forest-labs/flux-2-klein-9b";
 const DEFAULT_PROMPT = "Clean up image and hard Bokeh effect";
 const MAX_PROMPT_BYTES = 4000;
-const DAILY_LIMIT = 20;
-const IP_DAILY_LIMIT = 10;
+const DAILY_LIMIT = 5;
+const IP_DAILY_LIMIT = 5;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 function json(data, status, cors) {
@@ -29,10 +29,10 @@ function demoPage() {
   return [
 '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10091f"><title>Nova Camera AI Demo</title>',
 '<style>:root{color-scheme:dark;--bg:#0b0912;--panel:#171224;--line:#372651;--text:#f7f2ff;--muted:#b8adc9}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#39205e 0,#0b0912 48%);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;padding:22px}main{max-width:760px;margin:0 auto}.head{display:flex;align-items:center;gap:14px;margin-bottom:22px}.logo{width:58px;height:58px;border:1px solid #a86cff;border-radius:17px;background:#160d28;display:grid;place-items:center;box-shadow:0 0 30px #8b42ed44;font-size:29px}.name{font-size:25px;font-weight:800;letter-spacing:-.7px}.sub{font-size:13px;color:var(--muted)}.card{background:#171224dd;border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 18px 70px #0006}.prompt{border:1px solid #644099;background:#211433;border-radius:12px;padding:12px;color:#e8d9ff;font-size:14px;margin:14px 0 18px}.upload{display:block;border:1.5px dashed #74559c;border-radius:16px;padding:20px;text-align:center;background:#130e1d;cursor:pointer}.upload input{display:none}.upload strong{display:block;margin-bottom:5px}.upload span{color:var(--muted);font-size:12px}button{width:100%;border:0;border-radius:14px;padding:15px;background:linear-gradient(110deg,#853cff,#b46aff);color:white;font-weight:800;font-size:16px;margin-top:14px;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.status{min-height:24px;color:#d8c5f6;font-size:13px;margin:12px 2px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}.panel{min-width:0}.panel h3{font-size:12px;color:var(--muted);font-weight:700;margin:0 0 7px}.preview{width:100%;aspect-ratio:3/4;object-fit:contain;background:#09070e;border-radius:12px;border:1px solid #403052}.download{display:none;text-align:center;color:#e3caff;text-decoration:none;font-weight:700;margin-top:16px}.note{font-size:12px;line-height:1.55;color:var(--muted);margin-top:18px}@media(max-width:430px){body{padding:14px}.card{padding:14px}.grid{gap:8px}}</style></head>',
-'<body><main><div class="head"><div class="logo">✦</div><div><div class="name">Nova Camera</div><div class="sub">Real AI photo-editing demo · FLUX.2 Klein 4B</div></div></div><section class="card"><b>Try the fixed camera prompt</b><div class="prompt">“Clean up image and hard Bokeh effect”</div>',
+'<body><main><div class="head"><div class="logo">✦</div><div><div class="name">Nova Camera</div><div class="sub">Real AI photo-editing demo · FLUX.2 Klein 9B</div></div></div><section class="card"><b>Try the fixed camera prompt</b><div class="prompt">“Clean up image and hard Bokeh effect”</div>',
 '<label class="upload"><input id="file" type="file" accept="image/*"><strong>Choose a photo</strong><span id="fileLabel">JPG, PNG or WebP · only the edited result is downloadable</span></label><button id="go" disabled>✨ Generate AI edit</button><div id="status" class="status">Choose a photo to start. It will be uploaded for AI editing.</div>',
 '<div class="grid"><div class="panel"><h3>ORIGINAL</h3><img id="before" class="preview" alt="Original photo"></div><div class="panel"><h3>AI EDITED</h3><img id="after" class="preview" alt="AI edited photo"></div></div><a id="download" class="download" download="NovaCamera-AI-Edited.png">↓ Save final photo</a>',
-'<div class="note">Your photo is sent to Cloudflare Workers AI for editing and is not saved by this demo. Only daily usage counters are stored. Nova Camera has a 20-edit global daily cap and a 10-edit per-connection cap. Requests stop at the cap rather than intentionally switching to paid processing. AI can sometimes change fine facial details, so inspect the result.</div></section></main>',
+'<div class="note">Your photo is sent to Cloudflare Workers AI for editing and is not saved by this demo. Only daily usage counters are stored. Nova Camera has a 5-edit global daily cap and a 5-edit per-connection cap. Requests stop at the cap rather than intentionally switching to paid processing. AI can sometimes change fine facial details, so inspect the result.</div></section></main>',
 '<script>const fileInput=document.getElementById("file"),go=document.getElementById("go"),status=document.getElementById("status"),before=document.getElementById("before"),after=document.getElementById("after"),download=document.getElementById("download"),label=document.getElementById("fileLabel");let selected=null,editedUrl=null;',
 'fileInput.addEventListener("change",()=>{selected=fileInput.files&&fileInput.files[0]||null;if(!selected)return;if(!selected.type.startsWith("image/")){status.textContent="Please choose an image.";return;}label.textContent=selected.name;before.src=URL.createObjectURL(selected);after.removeAttribute("src");download.style.display="none";go.disabled=false;status.textContent="Ready. Press Generate AI edit.";});',
 'async function resizedJpeg(file){const bmp=await createImageBitmap(file);const scale=Math.min(1,511/Math.max(bmp.width,bmp.height));const w=Math.max(1,Math.round(bmp.width*scale)),h=Math.max(1,Math.round(bmp.height*scale));const canvas=document.createElement("canvas");canvas.width=w;canvas.height=h;canvas.getContext("2d").drawImage(bmp,0,0,w,h);bmp.close();return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Could not prepare photo")),"image/jpeg",.91));}',
@@ -149,7 +149,7 @@ export default {
         status: 200,
         headers: {
           ...cors, "Content-Type": outputType, "Content-Length": String(output.length),
-          "Cache-Control": "no-store, max-age=0", "X-Nova-AI-Model": "FLUX.2-klein-4B", "X-Nova-Daily-Limit": String(DAILY_LIMIT)
+          "Cache-Control": "no-store, max-age=0", "X-Nova-AI-Model": "FLUX.2-klein-9B", "X-Nova-Daily-Limit": String(DAILY_LIMIT)
         }
       });
     } catch (error) {
