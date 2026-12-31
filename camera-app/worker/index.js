@@ -100,13 +100,30 @@ export default {
       if (!modelResult || typeof modelResult.image !== "string" || !modelResult.image.length) {
         return json({ error: "The AI model returned no edited image. Please try again." }, 502, cors);
       }
-      const binary = atob(modelResult.image.replace(/^data:image\/png;base64,/, ""));
+      const binary = atob(modelResult.image.replace(/^data:image\/[^;]+;base64,/, ""));
       const output = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) output[i] = binary.charCodeAt(i);
+
+      // FLUX.2 Klein currently emits JPEG bytes in some Workers AI responses,
+      // even though the endpoint's generic image result is documented as PNG.
+      // Detect the actual file signature so browsers and Android decode it correctly.
+      let outputType = "";
+      const isPng = output.length >= 8 &&
+        output[0] === 137 && output[1] === 80 && output[2] === 78 && output[3] === 71 &&
+        output[4] === 13 && output[5] === 10 && output[6] === 26 && output[7] === 10;
+      const isJpeg = output.length >= 3 && output[0] === 255 && output[1] === 216 && output[2] === 255;
+      const isWebp = output.length >= 12 &&
+        String.fromCharCode(...output.slice(0, 4)) === "RIFF" &&
+        String.fromCharCode(...output.slice(8, 12)) === "WEBP";
+      if (isPng) outputType = "image/png";
+      else if (isJpeg) outputType = "image/jpeg";
+      else if (isWebp) outputType = "image/webp";
+      else throw new Error("AI model returned an unsupported image format.");
+
       return new Response(output, {
         status: 200,
         headers: {
-          ...cors, "Content-Type": "image/png", "Content-Length": String(output.length),
+          ...cors, "Content-Type": outputType, "Content-Length": String(output.length),
           "Cache-Control": "no-store, max-age=0", "X-Nova-AI-Model": "FLUX.2-klein-4B", "X-Nova-Daily-Limit": String(DAILY_LIMIT)
         }
       });
