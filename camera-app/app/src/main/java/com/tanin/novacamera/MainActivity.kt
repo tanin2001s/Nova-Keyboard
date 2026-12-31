@@ -313,7 +313,7 @@ class MainActivity : AppCompatActivity() {
                 readTimeout = 180_000
                 useCaches = false
                 setRequestProperty("Content-Type", "image/jpeg")
-                setRequestProperty("Accept", "image/png, application/json")
+                setRequestProperty("Accept", "image/png, image/jpeg, image/webp, application/json")
                 setRequestProperty("X-Nova-Camera-Client", "android-1.2")
                 setFixedLengthStreamingMode(payload.size)
             }
@@ -345,8 +345,8 @@ class MainActivity : AppCompatActivity() {
             }
 
             val contentType = connection.contentType.orEmpty().lowercase(Locale.US)
-            if (!contentType.startsWith("image/png")) {
-                throw IOException("The AI service returned an unexpected response. Please try again.")
+            if (!contentType.startsWith("image/")) {
+                throw IOException("The AI service returned an unsupported image response. Please try again.")
             }
             val imageBytes = connection.inputStream.use { it.readBytes() }
             val result = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
