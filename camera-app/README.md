@@ -10,7 +10,7 @@ Open the gear icon in the camera header to edit the AI prompt. Save stores it on
 
 ## Real AI editing
 
-The camera captures a temporary photo, prepares a model-compatible reference image (the current FLUX.2 Klein endpoint requires input images below 512×512), reads the saved prompt from camera settings, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 4B** through Cloudflare Workers AI using the exact prompt shown above. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
+The camera captures a temporary photo, prepares a model-compatible reference image (the current FLUX.2 Klein endpoint requires input images below 512×512), reads the saved prompt from camera settings, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 9B** through Cloudflare Workers AI using the exact prompt shown above. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
 
 - Front and rear cameras, rear flash/torch where supported.
 - Photo capture optimized for quality.
@@ -37,7 +37,7 @@ Cloudflare's account-level terms still apply: on a Free Workers plan, requests b
 
 ## Photo privacy
 
-The camera photo is uploaded to Cloudflare Workers AI for editing, so an internet connection is required. The Nova Camera Worker does not store the photo or edited result; it stores only daily usage counters. Cloudflare lists Zero Data Retention for the FLUX.2 Klein 4B model. The app saves only the edited result locally.
+The camera photo is uploaded to Cloudflare Workers AI for editing, so an internet connection is required. The Nova Camera Worker does not store the photo or edited result; it stores only daily usage counters. Cloudflare lists Zero Data Retention for the FLUX.2 Klein 9B model. The app saves only the edited result locally.
 
 AI image editing is generative: it can occasionally alter fine details or facial features. Check the result before sharing it. It is not a direct connection to ChatGPT's image engine. OpenAI API image editing is a separate paid service and requires an API key.
 
