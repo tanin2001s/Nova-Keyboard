@@ -117,14 +117,15 @@ jobs:
           image = Path("/tmp/nova-ai-result.png").read_bytes()
           print("AI output first bytes:", image[:24].hex(), repr(image[:24]))
           is_png = image.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10]))
+          is_webp = len(image) >= 12 and image[:4] == b"RIFF" and image[8:12] == b"WEBP"
           is_jpeg = image.startswith(bytes([255, 216, 255]))
-          assert is_png or is_jpeg, "AI response is neither PNG nor JPEG"
+          assert is_png or is_jpeg or is_webp, "AI response is not a supported image"
           if is_png:
               width, height = struct.unpack(">II", image[16:24])
           else:
               width = height = 0
           assert len(image) > 10000, len(image)
-          kind = "PNG" if is_png else "JPEG"
+          kind = "PNG" if is_png else ("JPEG" if is_jpeg else "WebP")
           print("Live AI edit returned " + kind + ": " + str(width) + "x" + str(height) + ", " + format(len(image), ",") + " bytes")
           PY
 
