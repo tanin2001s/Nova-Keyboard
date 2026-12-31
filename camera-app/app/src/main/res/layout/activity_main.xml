@@ -57,7 +57,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="ON-DEVICE AI  •  READY"
+                android:text="CLOUD AI  •  READY"
                 android:textColor="#C9C5D6"
                 android:textSize="10sp"
                 android:letterSpacing="0.08" />
@@ -119,7 +119,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:text="CLEAN UP  +  HARD BOKEH"
+                android:text="AI CLEAN-UP  +  HARD BOKEH"
                 android:textColor="#F5F1FF"
                 android:textSize="10sp"
                 android:letterSpacing="0.07"
@@ -177,7 +177,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="PHOTO  •  AUTO EDIT  •  SAVE"
+            android:text="CAPTURE  •  AI EDIT  •  SAVE"
             android:textColor="#BDBAC8"
             android:textSize="9sp"
             android:letterSpacing="0.12" />
@@ -211,7 +211,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
-                android:text="Applying your camera look…"
+                android:text="AI is editing your photo…"
                 android:textColor="#FFFFFFFF"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -220,7 +220,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="The original stays temporary. Only the finished photo is saved."
+                android:text="Your photo is sent for AI editing. Only the finished photo is saved."
                 android:textColor="#C9C5D6"
                 android:textSize="12sp"
                 android:gravity="center" />
