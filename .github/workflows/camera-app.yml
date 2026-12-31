@@ -44,7 +44,8 @@ jobs:
           test -n "$APK"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera'"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='2' versionName='1.1'"
+          unzip -l "$APK" | grep -F "res/drawable/ic_launcher.xml"
           mkdir -p dist
           cp "$APK" dist/Nova-Camera.apk
           sha256sum dist/Nova-Camera.apk
@@ -61,8 +62,8 @@ jobs:
         if: github.ref == 'refs/heads/camera-app'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nova-camera-v1.0-build-${{ github.run_number }}
-          name: Nova Camera v1.0 (build ${{ github.run_number }})
+          tag_name: nova-camera-v1.1-build-${{ github.run_number }}
+          name: Nova Camera v1.1 (build ${{ github.run_number }})
           body: |
             Personal-use Nova Camera APK.
             Photos are processed on-device; only the finished image is saved.
