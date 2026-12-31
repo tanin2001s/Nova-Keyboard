@@ -1,45 +1,36 @@
-# Nova Camera v1.4
+# Nova Camera v1.5
 
-Nova Camera is an Android camera app with a fixed generative AI photo-editing prompt:
+Nova Camera is an Android camera with two selectable AI photo-editing providers.
 
-**Clean up image and hard Bokeh effect**
+## AI provider selection
 
-## Editable AI prompt
+Open Settings (gear icon) and choose an AI provider:
 
-Open the gear icon in the camera header to edit the AI prompt. Save stores it on the phone using app-private preferences, so it remains after closing/reopening the app. Reset restores the universal default prompt. The app sends the saved prompt to the Worker with each photo; changing it changes only the model's edit instructions, not camera controls or Gallery saving. Prompts are limited to 1,000 characters.
+- **FLUX.2 Klein 9B (Built-in):** The existing Nova Camera hosted inference service. It is the stable default and has a 5-edit global daily cap and 5-edit per-network-IP cap. Images are resized to the endpoint's 511-pixel maximum.
+- **Qwen Image Edit 2509 (Public GPU):** Uses the public community demo `prithivMLmods/Qwen-Image-Edit-2509-LoRAs-Fast`, based on Qwen Image Edit 2509 with a fast transformer/LoRA. Nova Camera sends an image and the saved prompt directly to its public `/api/edit_image` endpoint. No API key is embedded or required by the app. The request uses the Light-Restoration adapter and 8 inference steps.
 
-## Real AI editing
+Qwen is experimental. The public GPU is shared and can be queued, paused, rate-limited, or unavailable. Its free quota is controlled by the host, not Nova Camera. Processing may take longer than 30–60 seconds, and no unlimited free usage is promised. If Qwen is unavailable, select FLUX in Settings and retry. The app does not silently switch providers.
 
-The camera captures a temporary photo, prepares a model-compatible reference image (the current FLUX.2 Klein endpoint requires input images below 512×512), reads the saved prompt from camera settings, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 9B** through Cloudflare Workers AI using the exact prompt shown above. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
+## Editable prompt
 
-- Front and rear cameras, rear flash/torch where supported.
+The gear icon opens AI Settings. The selected provider and prompt are saved privately on the phone. Reset restores the default prompt. The prompt is sent with each edit and does not alter camera controls or Gallery saving.
+
+Default prompt: **Clean up image and hard Bokeh effect**
+
+## Camera features
+
+- Front and rear camera switching.
+- Rear flash/torch where supported.
+- Tap-to-focus and auto-exposure.
 - Photo capture optimized for quality.
-- Tap anywhere on the camera preview to trigger autofocus and auto-exposure at that point.
-- Actual image-to-image AI editing; not just a local blur filter.
-- Processing status shown while the model edits the photo.
-- Only the final AI-edited image is saved to the Gallery.
-- The original temporary capture is deleted after processing.
-- No API key is embedded in the APK.
+- Selectable AI provider and editable prompt.
+- Processing status and readable error messages.
+- Only the final AI-edited image is saved to **Pictures/Nova Camera**.
+- Latest edited photo thumbnail persists after app restart.
 
-## AI demo
+## Privacy
 
-The same backend can be tested in a browser before installing the APK:
-
-https://nova-camera-ai.current-affairs-bd-tanin.workers.dev/demo
-
-Choose a photo and tap **Generate AI edit**. The page shows original and edited images side by side and lets you save the result.
-
-## Free usage and limits
-
-The Worker uses Cloudflare Workers AI. Cloudflare currently includes 10,000 Neurons per day at no charge; this resets at 00:00 UTC. Nova Camera adds its own limit of 5 requests globally per UTC day and 5 per network IP per day, leaving a buffer for other AI usage on the same Cloudflare account. Requests stop at the Nova Camera limit. They are not routed to a paid model or a paid fallback.
-
-Cloudflare's account-level terms still apply: on a Free Workers plan, requests beyond the daily free allocation fail; on a Paid Workers plan, usage above that allocation can be billed. Nova Camera does not upgrade the plan or add a payment method.
-
-## Photo privacy
-
-The camera photo is uploaded to Cloudflare Workers AI for editing, so an internet connection is required. The Nova Camera Worker does not store the photo or edited result; it stores only daily usage counters. Cloudflare lists Zero Data Retention for the FLUX.2 Klein 9B model. The app saves only the edited result locally.
-
-AI image editing is generative: it can occasionally alter fine details or facial features. Check the result before sharing it. It is not a direct connection to ChatGPT's image engine. OpenAI API image editing is a separate paid service and requires an API key.
+Photos are uploaded to the selected external AI provider for processing. The Nova Camera app does not store uploaded source images on its own backend. Qwen requests go to a public third-party demo; do not upload confidential or sensitive images. AI editing can alter details, so review the result before sharing.
 
 ## Build
 
@@ -49,7 +40,4 @@ From this folder, use Gradle 8.9 and JDK 17:
 gradle testDebugUnitTest assembleDebug
 ```
 
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the test/build task, checks the APK signature and package/version, and verifies that the Nova Camera launcher icon is packaged.
-
-
-Nova Camera v1.4: FLUX.2 Klein 9B free-tier editing, exact default prompt, and tap-to-focus/auto-exposure on preview tap.
+The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
