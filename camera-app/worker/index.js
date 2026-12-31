@@ -1,5 +1,5 @@
 const MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
-const DEFAULT_PROMPT = "Clean up image and hard Bokeh effect. Preserve the original main subject, whether it is a person, animal, object, vehicle, building, or scenery. Keep the main subject sharp and detailed while creating strong, natural background bokeh. Improve clarity, lighting, colours, and contrast while preserving the original composition and important details. Do not add or remove objects or change the subject.";
+const DEFAULT_PROMPT = "Clean up image and hard Bokeh effect";
 const MAX_PROMPT_BYTES = 4000;
 const DAILY_LIMIT = 20;
 const IP_DAILY_LIMIT = 10;
@@ -49,7 +49,7 @@ export default {
       return new Response(demoPage(), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, model: MODEL, dailyNovaCameraLimit: DAILY_LIMIT, defaultPrompt: DEFAULT_PROMPT, customPromptSupported: true, photosStored: false, version: "1.3" }, 200, cors);
+      return json({ ok: true, model: MODEL, dailyNovaCameraLimit: DAILY_LIMIT, defaultPrompt: DEFAULT_PROMPT, customPromptSupported: true, photosStored: false, version: "1.4" }, 200, cors);
     }
     if (url.pathname !== "/api/edit" || request.method !== "POST") {
       return json({ error: "Not found" }, 404, cors);
