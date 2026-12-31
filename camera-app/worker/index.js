@@ -93,8 +93,8 @@ export default {
 
     const day = new Date().toISOString().slice(0, 10);
     const ip = (request.headers.get("CF-Connecting-IP") || "unknown").replace(/[^a-zA-Z0-9:.]/g, "_").slice(0, 80);
-    const globalKey = "day:" + day;
-    const ipKey = "ip:" + day + ":" + ip;
+    const globalKey = "day:v1.4-9b:" + day;
+    const ipKey = "ip:v1.4-9b:" + day + ":" + ip;
     try {
       const values = await Promise.all([env.NOVA_CAMERA_USAGE.get(globalKey), env.NOVA_CAMERA_USAGE.get(ipKey)]);
       const used = Number(values[0] || 0), perIp = Number(values[1] || 0);
