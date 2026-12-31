@@ -4,9 +4,13 @@ Nova Camera is an Android camera app with a fixed generative AI photo-editing pr
 
 **Clean up image and hard Bokeh effect**
 
+## Editable AI prompt
+
+Open the gear icon in the camera header to edit the AI prompt. Save stores it on the phone using app-private preferences, so it remains after closing/reopening the app. Reset restores the universal default prompt. The app sends the saved prompt to the Worker with each photo; changing it changes only the model's edit instructions, not camera controls or Gallery saving. Prompts are limited to 1,000 characters.
+
 ## Real AI editing
 
-The camera captures a temporary photo, prepares a small reference image, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 4B** through Cloudflare Workers AI with the fixed prompt and identity-preservation instructions. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
+The camera captures a temporary photo, prepares a small reference image, reads the saved prompt from camera settings, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 4B** through Cloudflare Workers AI with the fixed prompt and identity-preservation instructions. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
 
 - Front and rear cameras, rear flash/torch where supported.
 - Photo capture optimized for quality.
