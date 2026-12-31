@@ -1,28 +1,47 @@
-# Nova Camera
+# Nova Camera v1.2
 
-A personal Android camera with a custom purple camera launcher icon and one fixed photo preset:
+Nova Camera is an Android camera app with a fixed generative AI photo-editing prompt:
 
 **Clean up image and hard Bokeh effect**
 
-## What it does
+## Real AI editing
 
-- Uses the phone's front and rear cameras.
-- Captures a temporary image, detects the person locally with ML Kit Selfie Segmentation, and creates a strong blurred background.
-- Adds on-device noise reduction, edge-detail restoration, tonal lift and restrained contrast/colour clean-up.
-- Saves only the finished JPEG to **Pictures/Nova Camera**.
-- Deletes the temporary camera capture after successful processing or failure.
-- Does not upload photographs to a server and does not require an API key.
+The camera captures a temporary photo, prepares a small reference image, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 4B** through Cloudflare Workers AI with the fixed prompt and identity-preservation instructions. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
 
-## Honest limitation
+- Front and rear cameras, rear flash/torch where supported.
+- Photo capture optimized for quality.
+- Actual image-to-image AI editing; not just a local blur filter.
+- Processing status shown while the model edits the photo.
+- Only the final AI-edited image is saved to the Gallery.
+- The original temporary capture is deleted after processing.
+- No API key is embedded in the APK.
 
-This is an on-device portrait-processing interpretation of the fixed prompt, not a generative image-editing service like ChatGPT or Gemini. It can separate people from the background and apply a strong bokeh-style blur, but it does not reconstruct details, remove arbitrary objects, or perform advanced AI retouching. The ML Kit selfie model may need an internet connection for its first download; photo processing itself is local.
+## AI demo
 
-## Build and verification
+The same backend can be tested in a browser before installing the APK:
 
-From this folder, use Gradle 8.9 with JDK 17:
+https://nova-camera-ai.current-affairs-bd-tanin.workers.dev/demo
+
+Choose a photo and tap **Generate AI edit**. The page shows original and edited images side by side and lets you save the result.
+
+## Free usage and limits
+
+The Worker uses Cloudflare Workers AI. Cloudflare currently includes 10,000 Neurons per day at no charge; this resets at 00:00 UTC. Nova Camera adds its own limit of 20 requests globally per UTC day and 10 per network IP per day, leaving a buffer for other AI usage on the same Cloudflare account. Requests stop at the Nova Camera limit. They are not routed to a paid model or a paid fallback.
+
+Cloudflare's account-level terms still apply: on a Free Workers plan, requests beyond the daily free allocation fail; on a Paid Workers plan, usage above that allocation can be billed. Nova Camera does not upgrade the plan or add a payment method.
+
+## Photo privacy
+
+The camera photo is uploaded to Cloudflare Workers AI for editing, so an internet connection is required. The Nova Camera Worker does not store the photo or edited result; it stores only daily usage counters. Cloudflare lists Zero Data Retention for the FLUX.2 Klein 4B model. The app saves only the edited result locally.
+
+AI image editing is generative: it can occasionally alter fine details or facial features. Check the result before sharing it. It is not a direct connection to ChatGPT's image engine.
+
+## Build
+
+From this folder, use Gradle 8.9 and JDK 17:
 
 ```bash
-gradle assembleDebug
+gradle testDebugUnitTest assembleDebug
 ```
 
-The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions build runs `testDebugUnitTest`, verifies the APK signature and package ID, and checks that the launcher icon is packaged.
+The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions runs the test/build task, checks the APK signature and package/version, and verifies that the Nova Camera launcher icon is packaged.
