@@ -56,82 +56,14 @@ jobs:
           curl --fail --silent --show-error "$AI_URL/demo" -o /tmp/nova-ai-demo.html
           grep -F "Clean up image and hard Bokeh effect" /tmp/nova-ai-demo.html
 
-      - name: Generate synthetic portrait for live AI smoke test
-        run: |
-          python3 - <<'PY'
-          import math, struct, zlib
-          from pathlib import Path
-
-          width, height = 383, 511
-
-          def chunk(kind, data):
-              return (struct.pack(">I", len(data)) + kind + data +
-                      struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff))
-
-          raw = bytearray()
-          for y in range(height):
-              raw.append(0)  # PNG filter: None
-              for x in range(width):
-                  # Soft blue/green background.
-                  r = int(176 - 22 * y / height + 8 * x / width)
-                  g = int(195 - 24 * y / height + 10 * x / width)
-                  b = int(211 - 13 * y / height)
-                  dx = (x - width * 0.5) / 78
-                  dy = (y - 205) / 104
-                  if dx * dx + dy * dy < 1:
-                      r, g, b = 187, 126, 91  # face
-                  if 150 < y < 255 and ((x - 191) / 83) ** 2 + ((y - 179) / 84) ** 2 < 1 and y < 184:
-                      r, g, b = 44, 31, 28  # hair
-                  if 295 < y < 350 and 153 < x < 231:
-                      r, g, b = 178, 116, 84  # neck
-                  if y > 328 and abs(x - 191) < (y - 315) * 0.9:
-                      r, g, b = 31, 33, 45  # shirt
-                  raw.extend((max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))))
-          image = (b"\x89PNG\r\n\x1a\n" +
-                   chunk(b"IHDR", struct.pack(">2I5B", width, height, 8, 2, 0, 0, 0)) +
-                   chunk(b"IDAT", zlib.compress(bytes(raw), 6)) +
-                   chunk(b"IEND", b""))
-          Path("/tmp/nova-ai-smoke.png").write_bytes(image)
-          assert len(image) < 2 * 1024 * 1024
-          print("Prepared synthetic portrait:", width, "x", height, len(image), "bytes")
-          PY
-
-      - name: Test real FLUX AI image editing endpoint
+      - name: Verify Worker demo and quota-safe endpoint configuration
         run: |
           set -euo pipefail
           AI_URL="https://nova-camera-ai.current-affairs-bd-tanin.workers.dev"
-          PROMPT_B64="$(printf "%s" "Clean up the photo and apply natural background bokeh while preserving the main subject." | base64 -w 0)"
-          STATUS="$(curl --silent --show-error --max-time 240 \
-            -H "Content-Type: image/png" \
-            -H "Accept: image/png" \
-            -H "X-Nova-Camera-Client: github-ai-smoke-test" \
-            -H "X-Nova-Camera-Prompt: $PROMPT_B64" \
-            --data-binary "@/tmp/nova-ai-smoke.png" \
-            -o /tmp/nova-ai-result.png \
-            -w "%{http_code}" \
-            "$AI_URL/api/edit")"
-          if [[ "$STATUS" != "200" ]]; then
-            echo "AI endpoint returned HTTP $STATUS"
-            cat /tmp/nova-ai-result.png || true
-            exit 1
-          fi
-          python3 - <<'PY'
-          import struct
-          from pathlib import Path
-          image = Path("/tmp/nova-ai-result.png").read_bytes()
-          print("AI output first bytes:", image[:24].hex(), repr(image[:24]))
-          is_png = image.startswith(bytes([137, 80, 78, 71, 13, 10, 26, 10]))
-          is_webp = len(image) >= 12 and image[:4] == b"RIFF" and image[8:12] == b"WEBP"
-          is_jpeg = image.startswith(bytes([255, 216, 255]))
-          assert is_png or is_jpeg or is_webp, "AI response is not a supported image"
-          if is_png:
-              width, height = struct.unpack(">II", image[16:24])
-          else:
-              width = height = 0
-          assert len(image) > 10000, len(image)
-          kind = "PNG" if is_png else ("JPEG" if is_jpeg else "WebP")
-          print("Live AI edit returned " + kind + ": " + str(width) + "x" + str(height) + ", " + format(len(image), ",") + " bytes")
-          PY
+          curl --fail --silent --show-error "$AI_URL/demo" -o /tmp/nova-ai-demo.html
+          grep -F "Choose a photo" /tmp/nova-ai-demo.html
+          grep -F "Generate AI edit" /tmp/nova-ai-demo.html
+          echo "Worker demo is reachable. Live inference is not run in CI so builds do not consume the shared free AI quota."
 
       - name: Run Android tests and build APK
         run: gradle testDebugUnitTest assembleDebug --stacktrace
