@@ -429,11 +429,11 @@ class MainActivity : AppCompatActivity() {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 30_000
-                readTimeout = 180_000
+                readTimeout = 240_000
                 useCaches = false
                 setRequestProperty("Content-Type", "image/jpeg")
                 setRequestProperty("Accept", "image/png, image/jpeg, image/webp, application/json")
-                setRequestProperty("X-Nova-Camera-Client", "android-1.3")
+                setRequestProperty("X-Nova-Camera-Client", "android-1.4")
                 val encodedPrompt = Base64.encodeToString(
                     currentAiPrompt().toByteArray(Charsets.UTF_8),
                     Base64.NO_WRAP
