@@ -109,7 +109,7 @@ object BokehProcessor {
 
     private fun toneMap(value: Float, contrast: Float): Float {
         val lifted = (value / 255f).coerceIn(0f, 1f)
-        val gammaLift = kotlin.math.pow(lifted.toDouble(), 0.92).toFloat()
+        val gammaLift = Math.pow(lifted.toDouble(), 0.92).toFloat()
         return ((gammaLift - 0.5f) * contrast + 0.5f) * 255f
     }
 
