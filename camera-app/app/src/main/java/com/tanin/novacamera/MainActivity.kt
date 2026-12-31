@@ -15,6 +15,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.util.Base64
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.View
 import android.graphics.drawable.GradientDrawable
@@ -29,6 +30,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -47,6 +49,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,7 +62,7 @@ class MainActivity : AppCompatActivity() {
         private const val SETTINGS_PREFS = "nova_camera_settings"
         private const val PROMPT_KEY = "ai_edit_prompt"
         private const val DEFAULT_AI_PROMPT =
-            "Clean up image and hard Bokeh effect. Preserve the original main subject, whether it is a person, animal, object, vehicle, building, or scenery. Keep the main subject sharp and detailed while creating strong, natural background bokeh. Improve clarity, lighting, colours, and contrast while preserving the original composition and important details. Do not add or remove objects or change the subject."
+            "Clean up image and hard Bokeh effect"
     }
 
     private lateinit var previewView: PreviewView
@@ -113,6 +116,12 @@ class MainActivity : AppCompatActivity() {
         processingMessage = findViewById(R.id.processingMessage)
 
         previewView.scaleType = PreviewView.ScaleType.FILL_CENTER
+        previewView.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_UP && !isProcessing) {
+                focusAt(event.x, event.y)
+            }
+            true
+        }
         captureButton.setOnClickListener { capturePhoto() }
         switchButton.setOnClickListener { switchCamera() }
         settingsButton.setOnClickListener { showAiPromptSettings() }
@@ -201,10 +210,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun currentAiPrompt(): String {
-        return getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
-            .getString(PROMPT_KEY, DEFAULT_AI_PROMPT)
+        val saved = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+            .getString(PROMPT_KEY, null)
             ?.takeIf { it.isNotBlank() }
-            ?: DEFAULT_AI_PROMPT
+        // Upgrade the previous built-in default while preserving any user-written prompt.
+        return if (saved == "Clean up image and hard Bokeh effect. Preserve the original main subject, whether it is a person, animal, object, vehicle, building, or scenery. Keep the main subject sharp and detailed while creating strong, natural background bokeh. Improve clarity, lighting, colours, and contrast while preserving the original composition and important details. Do not add or remove objects or change the subject.") DEFAULT_AI_PROMPT else (saved ?: DEFAULT_AI_PROMPT)
     }
 
     private fun showAiPromptSettings() {
@@ -281,6 +291,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+    }
+
+    private fun focusAt(x: Float, y: Float) {
+        val activeCamera = camera ?: return
+        val point = previewView.meteringPointFactory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(
+            point,
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
+        ).setAutoCancelDuration(3, TimeUnit.SECONDS).build()
+        activeCamera.cameraControl.startFocusAndMetering(action)
     }
 
     private fun switchCamera() {
@@ -409,11 +429,11 @@ class MainActivity : AppCompatActivity() {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 30_000
-                readTimeout = 180_000
+                readTimeout = 240_000
                 useCaches = false
                 setRequestProperty("Content-Type", "image/jpeg")
                 setRequestProperty("Accept", "image/png, image/jpeg, image/webp, application/json")
-                setRequestProperty("X-Nova-Camera-Client", "android-1.3")
+                setRequestProperty("X-Nova-Camera-Client", "android-1.4")
                 val encodedPrompt = Base64.encodeToString(
                     currentAiPrompt().toByteArray(Charsets.UTF_8),
                     Base64.NO_WRAP
