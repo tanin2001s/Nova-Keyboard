@@ -75,7 +75,7 @@ jobs:
           test -n "$APK"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='5' versionName='1.4'"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='6' versionName='1.5'"
           unzip -l "$APK" | grep -F "res/drawable/ic_launcher.xml"
           mkdir -p dist
           cp "$APK" dist/Nova-Camera.apk
@@ -95,11 +95,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nova-camera-v1.4-build-${{ github.run_number }}
-          name: Nova Camera v1.4 (AI build ${{ github.run_number }})
+          name: Nova Camera v1.5 (AI build ${{ github.run_number }})
           body: |
-            Nova Camera v1.4 with FLUX.2 Klein 9B AI photo editing and tap-to-focus.
-            Editable AI prompt in camera settings; saved privately on the device.
-            Front/rear camera support. Only the finished AI-edited photo is saved.
-            Free usage cap: 5 images globally per UTC day, 5 per network IP. Cloudflare Free neuron allocation is also shared across the account.
+            Nova Camera v1.5 with selectable FLUX.2 Klein 9B and Qwen Image Edit 2509 public GPU providers.
+            Choose the AI provider and edit prompt in Settings. Qwen uses a public community ZeroGPU demo with queue and quota limits.
+            Front/rear camera support, tap-to-focus, and Gallery saving.
           files: camera-app/dist/Nova-Camera.apk
           make_latest: false
