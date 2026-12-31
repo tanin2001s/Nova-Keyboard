@@ -11,8 +11,8 @@ android {
         applicationId = "com.tanin.novacamera"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     compileOptions {
@@ -43,5 +43,4 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraX")
 
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 }
