@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
         private const val MAX_PROMPT_CHARS = 1000
         private const val SETTINGS_PREFS = "nova_camera_settings"
         private const val PROMPT_KEY = "ai_edit_prompt"
+        private const val LAST_PHOTO_URI_KEY = "last_ai_photo_uri"
         private const val DEFAULT_AI_PROMPT =
             "Clean up image and hard Bokeh effect"
     }
@@ -127,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         settingsButton.setOnClickListener { showAiPromptSettings() }
         flashButton.setOnClickListener { toggleFlash() }
         latestButton.setOnClickListener { openLatestPhoto() }
+        restoreLatestPhoto()
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
             == PackageManager.PERMISSION_GRANTED
@@ -378,6 +380,10 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     latestPhotoUri = savedUri
+                    getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+                        .edit()
+                        .putString(LAST_PHOTO_URI_KEY, savedUri.toString())
+                        .apply()
                     latestButton.setImageURI(savedUri)
                     latestButton.scaleType = ImageView.ScaleType.CENTER_CROP
                     processingOverlay.visibility = View.GONE
@@ -546,6 +552,24 @@ class MainActivity : AppCompatActivity() {
         } catch (error: Exception) {
             contentResolver.delete(uri, null, null)
             throw error
+        }
+    }
+
+    private fun restoreLatestPhoto() {
+        val saved = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+            .getString(LAST_PHOTO_URI_KEY, null)
+        val uri = saved?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return
+        try {
+            contentResolver.openFileDescriptor(uri, "r")?.use { }
+            latestPhotoUri = uri
+            latestButton.setImageURI(uri)
+            latestButton.scaleType = ImageView.ScaleType.CENTER_CROP
+        } catch (_: Exception) {
+            latestPhotoUri = null
+            getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+                .edit()
+                .remove(LAST_PHOTO_URI_KEY)
+                .apply()
         }
     }
 
