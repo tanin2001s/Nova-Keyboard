@@ -49,6 +49,8 @@ jobs:
           assert data.get("ok") is True, data
           assert data.get("model") == "@cf/black-forest-labs/flux-2-klein-4b", data
           assert data.get("dailyNovaCameraLimit") == 20, data
+          assert data.get("customPromptSupported") is True, data
+          assert data.get("version") == "1.3", data
           print("AI Worker health passed:", data["model"])
           PY
           curl --fail --silent --show-error "$AI_URL/demo" -o /tmp/nova-ai-demo.html
@@ -98,10 +100,12 @@ jobs:
         run: |
           set -euo pipefail
           AI_URL="https://nova-camera-ai.current-affairs-bd-tanin.workers.dev"
+          PROMPT_B64="$(printf "%s" "Clean up the photo and apply natural background bokeh while preserving the main subject." | base64 -w 0)"
           STATUS="$(curl --silent --show-error --max-time 240 \
             -H "Content-Type: image/png" \
             -H "Accept: image/png" \
             -H "X-Nova-Camera-Client: github-ai-smoke-test" \
+            -H "X-Nova-Camera-Prompt: $PROMPT_B64" \
             --data-binary "@/tmp/nova-ai-smoke.png" \
             -o /tmp/nova-ai-result.png \
             -w "%{http_code}" \
@@ -139,7 +143,7 @@ jobs:
           test -n "$APK"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='3' versionName='1.2'"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novacamera' versionCode='4' versionName='1.3'"
           unzip -l "$APK" | grep -F "res/drawable/ic_launcher.xml"
           mkdir -p dist
           cp "$APK" dist/Nova-Camera.apk
@@ -158,11 +162,11 @@ jobs:
         if: github.ref == 'refs/heads/camera-ai'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nova-camera-v1.2-build-${{ github.run_number }}
-          name: Nova Camera v1.2 (AI build ${{ github.run_number }})
+          tag_name: nova-camera-v1.3-build-${{ github.run_number }}
+          name: Nova Camera v1.3 (AI build ${{ github.run_number }})
           body: |
-            Nova Camera v1.2 with FLUX.2 Klein 4B AI photo editing.
-            Fixed prompt: Clean up image and hard Bokeh effect.
+            Nova Camera v1.3 with FLUX.2 Klein 4B AI photo editing.
+            Editable AI prompt in camera settings; saved privately on the device.
             Front/rear camera support. Only the finished AI-edited photo is saved.
             Free usage cap: 20 images globally per UTC day, 10 per network IP.
           files: camera-app/dist/Nova-Camera.apk
