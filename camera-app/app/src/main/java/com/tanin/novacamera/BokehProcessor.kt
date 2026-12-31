@@ -41,6 +41,9 @@ object BokehProcessor {
             throw IllegalStateException("The portrait mask was incomplete.")
         }
 
+        // Edge-aware style cleanup: suppress fine sensor noise, then restore
+        // local edge contrast so the person does not become waxy or soft.
+        val denoised = denoisePixels(pixels, width, height)
         val foreground = FloatArray(width * height)
         var subjectPixels = 0
         for (y in 0 until height) {
@@ -74,18 +77,26 @@ object BokehProcessor {
             val sharp = pixels[i]
             val soft = blurred[i]
 
-            val r = mix(Color.red(soft), Color.red(sharp), blend)
-            val g = mix(Color.green(soft), Color.green(sharp), blend)
-            val b = mix(Color.blue(soft), Color.blue(sharp), blend)
+            val baseR = mix(Color.red(soft), Color.red(sharp), blend)
+            val baseG = mix(Color.green(soft), Color.green(sharp), blend)
+            val baseB = mix(Color.blue(soft), Color.blue(sharp), blend)
 
-            // Subtle contrast and colour lift for the "clean up" part of the preset.
-            val average = (r + g + b) / 3f
-            val cleanR = (((average + (r - average) * 1.035f - 127f) * 1.025f) + 129f)
-                .roundToInt().coerceIn(0, 255)
-            val cleanG = (((average + (g - average) * 1.035f - 127f) * 1.025f) + 129f)
-                .roundToInt().coerceIn(0, 255)
-            val cleanB = (((average + (b - average) * 1.035f - 127f) * 1.025f) + 129f)
-                .roundToInt().coerceIn(0, 255)
+            // Apply cleanup to the subject only; preserve the deliberately blurred background.
+            val cleanStrength = smoothStep(0.18f, 0.82f, blend)
+            val denoiseColor = denoised[i]
+            val originalColor = pixels[i]
+            val edgeR = (Color.red(originalColor) - Color.red(denoiseColor)) * 0.72f
+            val edgeG = (Color.green(originalColor) - Color.green(denoiseColor)) * 0.72f
+            val edgeB = (Color.blue(originalColor) - Color.blue(denoiseColor)) * 0.72f
+
+            val r = baseR + (Color.red(denoiseColor) - baseR) * cleanStrength + edgeR * cleanStrength
+            val g = baseG + (Color.green(denoiseColor) - baseG) * cleanStrength + edgeG * cleanStrength
+            val b = baseB + (Color.blue(denoiseColor) - baseB) * cleanStrength + edgeB * cleanStrength
+
+            // Lift dim midtones and improve clarity without aggressively clipping highlights.
+            val cleanR = toneMap(r, 1.075f).roundToInt().coerceIn(0, 255)
+            val cleanG = toneMap(g, 1.075f).roundToInt().coerceIn(0, 255)
+            val cleanB = toneMap(b, 1.075f).roundToInt().coerceIn(0, 255)
             output[i] = Color.rgb(cleanR, cleanG, cleanB)
         }
 
@@ -93,6 +104,48 @@ object BokehProcessor {
         result.setPixels(output, 0, width, 0, 0, width, height)
         if (working !== source && !working.isRecycled) working.recycle()
         return result
+    }
+
+
+    private fun toneMap(value: Float, contrast: Float): Float {
+        val lifted = (value / 255f).coerceIn(0f, 1f)
+        val gammaLift = kotlin.math.pow(lifted.toDouble(), 0.92).toFloat()
+        return ((gammaLift - 0.5f) * contrast + 0.5f) * 255f
+    }
+
+    private fun denoisePixels(source: IntArray, width: Int, height: Int): IntArray {
+        val output = IntArray(source.size)
+        for (y in 0 until height) {
+            val up = max(0, y - 1) * width
+            val row = y * width
+            val down = min(height - 1, y + 1) * width
+            for (x in 0 until width) {
+                val left = max(0, x - 1)
+                val right = min(width - 1, x + 1)
+                val center = source[row + x]
+                val p1 = source[up + left]
+                val p2 = source[up + x]
+                val p3 = source[up + right]
+                val p4 = source[row + left]
+                val p5 = source[row + right]
+                val p6 = source[down + left]
+                val p7 = source[down + x]
+                val p8 = source[down + right]
+
+                // A center-weighted 3x3 filter reduces high-frequency sensor grain.
+                val r = (Color.red(center) * 4 + Color.red(p1) + Color.red(p2) +
+                    Color.red(p3) + Color.red(p4) + Color.red(p5) +
+                    Color.red(p6) + Color.red(p7) + Color.red(p8)) / 12
+                val g = (Color.green(center) * 4 + Color.green(p1) + Color.green(p2) +
+                    Color.green(p3) + Color.green(p4) + Color.green(p5) +
+                    Color.green(p6) + Color.green(p7) + Color.green(p8)) / 12
+                val b = (Color.blue(center) * 4 + Color.blue(p1) + Color.blue(p2) +
+                    Color.blue(p3) + Color.blue(p4) + Color.blue(p5) +
+                    Color.blue(p6) + Color.blue(p7) + Color.blue(p8)) / 12
+                output[row + x] = Color.rgb(r, g, b)
+            }
+        }
+        return output
     }
 
     private fun smoothStep(low: Float, high: Float, value: Float): Float {
