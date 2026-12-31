@@ -24,6 +24,8 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,14 +56,20 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val AI_EDIT_URL =
+        private const val FLUX_EDIT_URL =
             "https://nova-camera-ai.current-affairs-bd-tanin.workers.dev/api/edit"
-        private const val MAX_MODEL_IMAGE_EDGE = 511
-        private const val MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+        private const val QWEN_EDIT_URL =
+            "https://prithivmlmods-qwen-image-edit-2509-loras-fast.hf.space/api/edit_image"
+        private const val FLUX_MAX_IMAGE_EDGE = 511
+        private const val QWEN_MAX_IMAGE_EDGE = 1024
+        private const val MAX_UPLOAD_BYTES = 4 * 1024 * 1024
         private const val MAX_PROMPT_CHARS = 1000
         private const val SETTINGS_PREFS = "nova_camera_settings"
         private const val PROMPT_KEY = "ai_edit_prompt"
+        private const val AI_PROVIDER_KEY = "ai_provider"
         private const val LAST_PHOTO_URI_KEY = "last_ai_photo_uri"
+        private const val PROVIDER_FLUX = "flux"
+        private const val PROVIDER_QWEN = "qwen"
         private const val DEFAULT_AI_PROMPT =
             "Clean up image and hard Bokeh effect"
     }
@@ -219,10 +227,30 @@ class MainActivity : AppCompatActivity() {
         return if (saved == "Clean up image and hard Bokeh effect. Preserve the original main subject, whether it is a person, animal, object, vehicle, building, or scenery. Keep the main subject sharp and detailed while creating strong, natural background bokeh. Improve clarity, lighting, colours, and contrast while preserving the original composition and important details. Do not add or remove objects or change the subject.") DEFAULT_AI_PROMPT else (saved ?: DEFAULT_AI_PROMPT)
     }
 
+    private fun selectedAiProvider(): String =
+        getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+            .getString(AI_PROVIDER_KEY, PROVIDER_FLUX) ?: PROVIDER_FLUX
+
     private fun showAiPromptSettings() {
         if (isProcessing) {
             showMessage("Please wait until the current AI edit finishes.")
             return
+        }
+
+        val providerSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("FLUX.2 Klein 9B · Built-in", "Qwen Image Edit 2509 · Public GPU")
+            )
+            setSelection(if (selectedAiProvider() == PROVIDER_QWEN) 1 else 0)
+        }
+
+        val providerInfo = TextView(this).apply {
+            text = "FLUX is the stable built-in option. Qwen uses a public community GPU demo: no API key, but queue, availability and daily free limits are outside Nova Camera's control."
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(177, 168, 193))
+            setPadding(2, 8, 2, 12)
         }
 
         val promptInput = EditText(this).apply {
@@ -252,9 +280,27 @@ class MainActivity : AppCompatActivity() {
             setPadding(2, 0, 2, 14)
         }
 
+        val providerLabel = TextView(this).apply {
+            text = "AI PROVIDER"
+            textSize = 11f
+            setTextColor(android.graphics.Color.rgb(199, 181, 255))
+            setPadding(2, 0, 2, 4)
+        }
+
+        val promptLabel = TextView(this).apply {
+            text = "EDITING PROMPT"
+            textSize = 11f
+            setTextColor(android.graphics.Color.rgb(199, 181, 255))
+            setPadding(2, 14, 2, 4)
+        }
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 8, 22, 0)
+            addView(providerLabel)
+            addView(providerSpinner)
+            addView(providerInfo)
+            addView(promptLabel)
             addView(helper)
             addView(promptInput, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -282,12 +328,19 @@ class MainActivity : AppCompatActivity() {
                     newPrompt.length > MAX_PROMPT_CHARS ->
                         showMessage("Prompt must be $MAX_PROMPT_CHARS characters or fewer.")
                     else -> {
+                        val newProvider = if (providerSpinner.selectedItemPosition == 1) {
+                            PROVIDER_QWEN
+                        } else {
+                            PROVIDER_FLUX
+                        }
                         getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
                             .edit()
                             .putString(PROMPT_KEY, newPrompt)
+                            .putString(AI_PROVIDER_KEY, newProvider)
                             .apply()
                         dialog.dismiss()
-                        showMessage("AI editing prompt saved.")
+                        val providerName = if (newProvider == PROVIDER_QWEN) "Qwen Image Edit 2509" else "FLUX.2 Klein 9B"
+                        showMessage("AI provider set to $providerName. Prompt saved.")
                     }
                 }
             }
@@ -404,8 +457,17 @@ class MainActivity : AppCompatActivity() {
 
     @Throws(IOException::class)
     private fun editPhotoWithAi(source: Bitmap): Bitmap {
+        return if (selectedAiProvider() == PROVIDER_QWEN) {
+            editPhotoWithQwen(source)
+        } else {
+            editPhotoWithFlux(source)
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun prepareAiImage(source: Bitmap, maxEdge: Int, maxBytes: Int): ByteArray {
         val maximumEdge = maxOf(source.width, source.height)
-        val scale = minOf(1f, MAX_MODEL_IMAGE_EDGE.toFloat() / maximumEdge.toFloat())
+        val scale = minOf(1f, maxEdge.toFloat() / maximumEdge.toFloat())
         val uploadWidth = maxOf(1, (source.width * scale).toInt())
         val uploadHeight = maxOf(1, (source.height * scale).toInt())
         val uploadBitmap = if (uploadWidth != source.width || uploadHeight != source.height) {
@@ -413,10 +475,9 @@ class MainActivity : AppCompatActivity() {
         } else {
             source
         }
-
         val payload = try {
             ByteArrayOutputStream().use { output ->
-                if (!uploadBitmap.compress(Bitmap.CompressFormat.JPEG, 91, output)) {
+                if (!uploadBitmap.compress(Bitmap.CompressFormat.JPEG, 90, output)) {
                     throw IOException("Could not prepare the photo for AI editing.")
                 }
                 output.toByteArray()
@@ -424,14 +485,18 @@ class MainActivity : AppCompatActivity() {
         } finally {
             if (uploadBitmap !== source && !uploadBitmap.isRecycled) uploadBitmap.recycle()
         }
-
-        if (payload.isEmpty() || payload.size > MAX_UPLOAD_BYTES) {
+        if (payload.isEmpty() || payload.size > maxBytes) {
             throw IOException("The photo is too large to send. Please try again.")
         }
+        return payload
+    }
 
+    @Throws(IOException::class)
+    private fun editPhotoWithFlux(source: Bitmap): Bitmap {
+        val payload = prepareAiImage(source, FLUX_MAX_IMAGE_EDGE, 2 * 1024 * 1024)
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(AI_EDIT_URL).openConnection() as HttpURLConnection).apply {
+            connection = (URL(FLUX_EDIT_URL).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 30_000
@@ -439,53 +504,97 @@ class MainActivity : AppCompatActivity() {
                 useCaches = false
                 setRequestProperty("Content-Type", "image/jpeg")
                 setRequestProperty("Accept", "image/png, image/jpeg, image/webp, application/json")
-                setRequestProperty("X-Nova-Camera-Client", "android-1.4")
+                setRequestProperty("X-Nova-Camera-Client", "android-1.5")
                 val encodedPrompt = Base64.encodeToString(
-                    currentAiPrompt().toByteArray(Charsets.UTF_8),
-                    Base64.NO_WRAP
+                    currentAiPrompt().toByteArray(Charsets.UTF_8), Base64.NO_WRAP
                 )
                 setRequestProperty("X-Nova-Camera-Prompt", encodedPrompt)
                 setFixedLengthStreamingMode(payload.size)
             }
-
-            connection.outputStream.use { stream -> stream.write(payload) }
-
+            connection.outputStream.use { it.write(payload) }
             val responseCode = connection.responseCode
             if (responseCode !in 200..299) {
                 val errorText = try {
                     connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
-                } catch (_: Exception) {
-                    ""
-                }
-                val serverMessage = try {
-                    JSONObject(errorText).optString("error")
-                } catch (_: Exception) {
-                    ""
-                }
+                } catch (_: Exception) { "" }
+                val serverMessage = try { JSONObject(errorText).optString("error") } catch (_: Exception) { "" }
                 val message = when {
-                    responseCode == 429 -> serverMessage.ifBlank {
-                        "The free AI limit has been reached. Please try again after the daily reset."
-                    }
+                    responseCode == 429 -> serverMessage.ifBlank { "The free FLUX AI limit has been reached. Try again after the daily reset." }
                     responseCode == 413 -> "The photo is too large. Please try again."
-                    else -> serverMessage.ifBlank {
-                        "AI editing is temporarily unavailable (HTTP $responseCode). Please try again."
-                    }
+                    else -> serverMessage.ifBlank { "FLUX editing is temporarily unavailable (HTTP $responseCode)." }
                 }
                 throw IOException(message)
             }
-
             val contentType = connection.contentType.orEmpty().lowercase(Locale.US)
-            if (!contentType.startsWith("image/")) {
-                throw IOException("The AI service returned an unsupported image response. Please try again.")
-            }
-            val imageBytes = connection.inputStream.use { it.readBytes() }
-            val result = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
-                ?: throw IOException("The AI-edited photo could not be opened.")
-            return result
+            if (!contentType.startsWith("image/")) throw IOException("FLUX returned an unsupported image response.")
+            val bytes = connection.inputStream.use { it.readBytes() }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                ?: throw IOException("The FLUX-edited photo could not be opened.")
         } catch (error: IOException) {
             throw error
         } catch (error: Exception) {
-            throw IOException("Could not connect to Nova Camera AI. Check your internet and try again.", error)
+            throw IOException("Could not connect to FLUX AI. Check your internet and try again.", error)
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun editPhotoWithQwen(source: Bitmap): Bitmap {
+        val payload = prepareAiImage(source, QWEN_MAX_IMAGE_EDGE, MAX_UPLOAD_BYTES)
+        val imageData = "data:image/jpeg;base64," +
+            Base64.encodeToString(payload, Base64.NO_WRAP)
+        val body = JSONObject().apply {
+            put("image_b64", imageData)
+            put("prompt", currentAiPrompt())
+            put("lora_adapter", "Light-Restoration")
+            put("seed", 0)
+            put("randomize_seed", true)
+            put("guidance_scale", 4.0)
+            put("steps", 8)
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        var connection: HttpURLConnection? = null
+        try {
+            processingMessage.post { processingMessage.text = "Connecting to the public Qwen GPU queue…" }
+            connection = (URL(QWEN_EDIT_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 45_000
+                readTimeout = 300_000
+                useCaches = false
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                setRequestProperty("Accept", "application/json")
+                setFixedLengthStreamingMode(body.size)
+            }
+            connection.outputStream.use { it.write(body) }
+            val responseCode = connection.responseCode
+            val responseText = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (responseCode !in 200..299) {
+                val detail = try {
+                    JSONObject(responseText).optString("detail").ifBlank {
+                        JSONObject(responseText).optString("error")
+                    }
+                } catch (_: Exception) { "" }
+                val message = when (responseCode) {
+                    429 -> "Qwen's free GPU is busy or its free quota is exhausted. Switch to FLUX or try later."
+                    503 -> "Qwen's free GPU is starting up. Please try again in a little while."
+                    else -> detail.ifBlank { "Qwen AI is temporarily unavailable (HTTP $responseCode)." }
+                }
+                throw IOException(message)
+            }
+            val resultJson = JSONObject(responseText)
+            val dataUrl = resultJson.optString("image")
+            val encoded = dataUrl.substringAfter(",", "")
+            if (encoded.isBlank()) throw IOException("Qwen returned no edited image.")
+            val imageBytes = Base64.decode(encoded, Base64.DEFAULT)
+            return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+                ?: throw IOException("The Qwen-edited photo could not be opened.")
+        } catch (error: IOException) {
+            throw error
+        } catch (error: Exception) {
+            throw IOException("Could not connect to the public Qwen GPU. Check your internet and try again.", error)
         } finally {
             connection?.disconnect()
         }
