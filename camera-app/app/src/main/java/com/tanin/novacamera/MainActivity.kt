@@ -120,7 +120,7 @@ class MainActivity : AppCompatActivity() {
             if (event.action == MotionEvent.ACTION_UP && !isProcessing) {
                 focusAt(event.x, event.y)
             }
-            false
+            true
         }
         captureButton.setOnClickListener { capturePhoto() }
         switchButton.setOnClickListener { switchCamera() }
