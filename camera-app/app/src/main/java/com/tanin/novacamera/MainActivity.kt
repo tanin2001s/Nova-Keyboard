@@ -28,11 +28,12 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.exifinterface.media.ExifInterface
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,6 +41,13 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val AI_EDIT_URL =
+            "https://nova-camera-ai.current-affairs-bd-tanin.workers.dev/api/edit"
+        private const val MAX_MODEL_IMAGE_EDGE = 511
+        private const val MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+    }
 
     private lateinit var previewView: PreviewView
     private lateinit var topStatus: TextView
@@ -56,18 +64,10 @@ class MainActivity : AppCompatActivity() {
     private var imageCapture: ImageCapture? = null
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     private var torchEnabled = false
-    private var isProcessing = false
+    @Volatile private var isProcessing = false
     private var latestPhotoUri: Uri? = null
 
     private val processingExecutor: ExecutorService = Executors.newSingleThreadExecutor()
-
-    private val segmenter by lazy {
-        val options = SelfieSegmenterOptions.Builder()
-            .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
-            .enableRawSizeMask()
-            .build()
-        Segmentation.getClient(options)
-    }
 
     private val cameraPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -157,7 +157,7 @@ class MainActivity : AppCompatActivity() {
                 .also { it.setSurfaceProvider(previewView.surfaceProvider) }
 
             val photoCapture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                 .setTargetRotation(rotation)
                 .build()
             imageCapture = photoCapture
@@ -174,9 +174,9 @@ class MainActivity : AppCompatActivity() {
             flashButton.alpha = if (camera?.cameraInfo?.hasFlashUnit() == true) 1f else 0.35f
             lensLabel.text = if (lensFacing == CameraSelector.LENS_FACING_FRONT) "FRONT" else "1×"
             topStatus.text = if (lensFacing == CameraSelector.LENS_FACING_FRONT) {
-                "FRONT CAMERA  •  READY"
+                "FRONT CAMERA  •  AI READY"
             } else {
-                "REAR CAMERA  •  READY"
+                "REAR CAMERA  •  AI READY"
             }
         } catch (error: Exception) {
             topStatus.text = "CAMERA ERROR"
@@ -218,7 +218,7 @@ class MainActivity : AppCompatActivity() {
         captureButton.isEnabled = false
         processingMessage.text = "Capturing your photo…"
         processingOverlay.visibility = View.VISIBLE
-        topStatus.text = "CAPTURED  •  PROCESSING"
+        topStatus.text = "PHOTO CAPTURED  •  AI STARTING"
 
         val tempFile = File.createTempFile("nova_capture_", ".jpg", cacheDir)
         val outputOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
@@ -228,7 +228,8 @@ class MainActivity : AppCompatActivity() {
             ContextCompat.getMainExecutor(this),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                    processingMessage.text = "Applying clean-up + hard bokeh…"
+                    processingMessage.text = "Sending photo to AI…"
+                    topStatus.text = "UPLOADING PHOTO  •  AI EDIT"
                     processCapturedPhoto(tempFile)
                 }
 
@@ -242,63 +243,121 @@ class MainActivity : AppCompatActivity() {
 
     private fun processCapturedPhoto(tempFile: File) {
         processingExecutor.execute {
-            val bitmap = try {
-                decodeOrientedBitmap(tempFile)
+            var source: Bitmap? = null
+            var finalPhoto: Bitmap? = null
+            try {
+                val captured = decodeOrientedBitmap(tempFile)
                     ?: throw IOException("The captured photo could not be opened.")
+                source = captured
+
+                processingMessage.post { processingMessage.text = "AI is cleaning up the image…" }
+                topStatus.post { topStatus.text = "AI EDITING  •  PLEASE WAIT" }
+
+                finalPhoto = editPhotoWithAi(captured)
+                processingMessage.post { processingMessage.text = "Saving the finished photo…" }
+                val savedUri = saveFinalImage(finalPhoto)
+
+                runOnUiThread {
+                    latestPhotoUri = savedUri
+                    latestButton.setImageURI(savedUri)
+                    latestButton.scaleType = ImageView.ScaleType.CENTER_CROP
+                    processingOverlay.visibility = View.GONE
+                    captureButton.isEnabled = true
+                    isProcessing = false
+                    topStatus.text = "AI PHOTO SAVED  •  GALLERY"
+                    showMessage("AI-edited photo saved to Pictures / Nova Camera")
+                }
             } catch (error: Exception) {
+                finishProcessing(error.message ?: "AI photo editing failed. Please try again.")
+            } finally {
                 tempFile.delete()
-                finishProcessing("Could not prepare the photo: " + (error.message ?: "please try again"))
-                return@execute
+                if (source != null && !source.isRecycled) source.recycle()
+                if (finalPhoto != null && !finalPhoto.isRecycled) finalPhoto.recycle()
+            }
+        }
+    }
+
+    @Throws(IOException::class)
+    private fun editPhotoWithAi(source: Bitmap): Bitmap {
+        val maximumEdge = maxOf(source.width, source.height)
+        val scale = minOf(1f, MAX_MODEL_IMAGE_EDGE.toFloat() / maximumEdge.toFloat())
+        val uploadWidth = maxOf(1, (source.width * scale).toInt())
+        val uploadHeight = maxOf(1, (source.height * scale).toInt())
+        val uploadBitmap = if (uploadWidth != source.width || uploadHeight != source.height) {
+            Bitmap.createScaledBitmap(source, uploadWidth, uploadHeight, true)
+        } else {
+            source
+        }
+
+        val payload = try {
+            ByteArrayOutputStream().use { output ->
+                if (!uploadBitmap.compress(Bitmap.CompressFormat.JPEG, 91, output)) {
+                    throw IOException("Could not prepare the photo for AI editing.")
+                }
+                output.toByteArray()
+            }
+        } finally {
+            if (uploadBitmap !== source && !uploadBitmap.isRecycled) uploadBitmap.recycle()
+        }
+
+        if (payload.isEmpty() || payload.size > MAX_UPLOAD_BYTES) {
+            throw IOException("The photo is too large to send. Please try again.")
+        }
+
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(AI_EDIT_URL).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 30_000
+                readTimeout = 180_000
+                useCaches = false
+                setRequestProperty("Content-Type", "image/jpeg")
+                setRequestProperty("Accept", "image/png, application/json")
+                setRequestProperty("X-Nova-Camera-Client", "android-1.2")
+                setFixedLengthStreamingMode(payload.size)
             }
 
-            try {
-                val input = InputImage.fromBitmap(bitmap, 0)
-                segmenter.process(input)
-                    .addOnSuccessListener { mask ->
-                        processingMessage.post {
-                            processingMessage.text = "Creating the background bokeh…"
-                        }
-                        processingExecutor.execute {
-                            var finished: Bitmap? = null
-                            try {
-                                val finalPhoto = BokehProcessor.apply(bitmap, mask)
-                                finished = finalPhoto
-                                val savedUri = saveFinalImage(finalPhoto)
-                                runOnUiThread {
-                                    latestPhotoUri = savedUri
-                                    latestButton.setImageBitmap(finalPhoto)
-                                    latestButton.scaleType = ImageView.ScaleType.CENTER_CROP
-                                    processingOverlay.visibility = View.GONE
-                                    captureButton.isEnabled = true
-                                    isProcessing = false
-                                    topStatus.text = "FINISHED PHOTO SAVED  •  GALLERY"
-                                    showMessage("Finished photo saved to Pictures / Nova Camera")
-                                }
-                            } catch (error: Exception) {
-                                if (finished != null && !finished.isRecycled) finished.recycle()
-                                finishProcessing(
-                                    "Photo processing failed: " + (error.message ?: "please try again")
-                                )
-                            } finally {
-                                tempFile.delete()
-                                if (!bitmap.isRecycled) bitmap.recycle()
-                            }
-                        }
+            connection.outputStream.use { stream -> stream.write(payload) }
+
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) {
+                val errorText = try {
+                    connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                } catch (_: Exception) {
+                    ""
+                }
+                val serverMessage = try {
+                    JSONObject(errorText).optString("error")
+                } catch (_: Exception) {
+                    ""
+                }
+                val message = when {
+                    responseCode == 429 -> serverMessage.ifBlank {
+                        "The free AI limit has been reached. Please try again after the daily reset."
                     }
-                    .addOnFailureListener {
-                        tempFile.delete()
-                        if (!bitmap.isRecycled) bitmap.recycle()
-                        finishProcessing(
-                            "Portrait model unavailable. Connect to the internet once, then retry."
-                        )
+                    responseCode == 413 -> "The photo is too large. Please try again."
+                    else -> serverMessage.ifBlank {
+                        "AI editing is temporarily unavailable (HTTP $responseCode). Please try again."
                     }
-            } catch (error: Exception) {
-                tempFile.delete()
-                if (!bitmap.isRecycled) bitmap.recycle()
-                finishProcessing(
-                    "Photo processing failed: " + (error.message ?: "please try again")
-                )
+                }
+                throw IOException(message)
             }
+
+            val contentType = connection.contentType.orEmpty().lowercase(Locale.US)
+            if (!contentType.startsWith("image/png")) {
+                throw IOException("The AI service returned an unexpected response. Please try again.")
+            }
+            val imageBytes = connection.inputStream.use { it.readBytes() }
+            val result = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+                ?: throw IOException("The AI-edited photo could not be opened.")
+            return result
+        } catch (error: IOException) {
+            throw error
+        } catch (error: Exception) {
+            throw IOException("Could not connect to Nova Camera AI. Check your internet and try again.", error)
+        } finally {
+            connection?.disconnect()
         }
     }
 
@@ -350,7 +409,7 @@ class MainActivity : AppCompatActivity() {
                 ?: throw IOException("Could not open the Gallery destination.")
             stream.use {
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) {
-                    throw IOException("Could not encode the finished photo.")
+                    throw IOException("Could not encode the AI-edited photo.")
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -369,7 +428,7 @@ class MainActivity : AppCompatActivity() {
     private fun openLatestPhoto() {
         val uri = latestPhotoUri
         if (uri == null) {
-            showMessage("Your processed photos will appear here.")
+            showMessage("Your AI-edited photos will appear here.")
             return
         }
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
@@ -377,9 +436,9 @@ class MainActivity : AppCompatActivity() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {
-            startActivity(Intent.createChooser(viewIntent, "Open finished photo"))
+            startActivity(Intent.createChooser(viewIntent, "Open AI-edited photo"))
         } catch (_: Exception) {
-            showMessage("The photo is saved in Pictures / Nova Camera.")
+            showMessage("The finished photo is saved in Pictures / Nova Camera.")
         }
     }
 
@@ -388,7 +447,7 @@ class MainActivity : AppCompatActivity() {
             processingOverlay.visibility = View.GONE
             captureButton.isEnabled = true
             isProcessing = false
-            topStatus.text = "READY  •  TRY AGAIN"
+            topStatus.text = "AI CAMERA READY  •  TRY AGAIN"
             showMessage(message)
         }
     }
@@ -399,10 +458,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        try {
-            segmenter.close()
-        } catch (_: Exception) {
-        }
         processingExecutor.shutdown()
         cameraProvider?.unbindAll()
     }
