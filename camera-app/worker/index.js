@@ -1,5 +1,6 @@
 const MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
-const FIXED_PROMPT = "Clean up image and hard Bokeh effect. Edit the supplied photo itself; do not invent a new person or a different scene. Preserve the exact same person's identity, face shape, facial features, expression, hairstyle, skin tone, pose, clothing and framing. Remove haze, sensor noise and compression artifacts. Improve natural exposure, contrast, colour accuracy and clarity. Restore realistic hair, eyes and clothing texture without plastic skin, beauty-filter smoothing or exaggerated facial changes. Keep the person sharp and realistic, with strong optical depth-of-field bokeh on the background only. Retain the original composition, lighting direction and important objects. Do not add text, logos, objects or extra people.";
+const DEFAULT_PROMPT = "Clean up image and hard Bokeh effect. Preserve the original main subject, whether it is a person, animal, object, vehicle, building, or scenery. Keep the main subject sharp and detailed while creating strong, natural background bokeh. Improve clarity, lighting, colours, and contrast while preserving the original composition and important details. Do not add or remove objects or change the subject.";
+const MAX_PROMPT_BYTES = 4000;
 const DAILY_LIMIT = 20;
 const IP_DAILY_LIMIT = 10;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -19,7 +20,7 @@ function corsHeaders(request) {
   return {
     "Access-Control-Allow-Origin": allowed ? (origin || "*") : "null",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-Nova-Camera-Client",
+    "Access-Control-Allow-Headers": "Content-Type, X-Nova-Camera-Client, X-Nova-Camera-Prompt",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin"
   };
@@ -48,7 +49,7 @@ export default {
       return new Response(demoPage(), { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     }
     if (url.pathname === "/health" && request.method === "GET") {
-      return json({ ok: true, model: MODEL, dailyNovaCameraLimit: DAILY_LIMIT, fixedPrompt: "Clean up image and hard Bokeh effect", photosStored: false, version: "1.2" }, 200, cors);
+      return json({ ok: true, model: MODEL, dailyNovaCameraLimit: DAILY_LIMIT, defaultPrompt: DEFAULT_PROMPT, customPromptSupported: true, photosStored: false, version: "1.3" }, 200, cors);
     }
     if (url.pathname !== "/api/edit" || request.method !== "POST") {
       return json({ error: "Not found" }, 404, cors);
@@ -64,6 +65,30 @@ export default {
     catch { return json({ error: "Could not read the photo." }, 400, cors); }
     if (!inputBytes.byteLength || inputBytes.byteLength > MAX_UPLOAD_BYTES) {
       return json({ error: "Photo is empty or too large." }, 413, cors);
+    }
+
+    // The Android app stores the prompt locally and sends it Base64-encoded
+    // in a header, so arbitrary Unicode text is transported safely.
+    let selectedPrompt = DEFAULT_PROMPT;
+    const encodedPrompt = request.headers.get("X-Nova-Camera-Prompt");
+    if (encodedPrompt) {
+      if (encodedPrompt.length > 6000) {
+        return json({ error: "The editing prompt is too long." }, 413, cors);
+      }
+      try {
+        const binaryPrompt = atob(encodedPrompt);
+        const promptBytes = Uint8Array.from(binaryPrompt, character => character.charCodeAt(0));
+        const decodedPrompt = new TextDecoder("utf-8", { fatal: true }).decode(promptBytes).trim();
+        if (!decodedPrompt) {
+          return json({ error: "The editing prompt cannot be empty." }, 400, cors);
+        }
+        if (promptBytes.byteLength > MAX_PROMPT_BYTES) {
+          return json({ error: "The editing prompt is too long." }, 413, cors);
+        }
+        selectedPrompt = decodedPrompt;
+      } catch {
+        return json({ error: "The editing prompt could not be read. Please save it again in Settings." }, 400, cors);
+      }
     }
 
     const day = new Date().toISOString().slice(0, 10);
@@ -88,7 +113,7 @@ export default {
       const mime = contentType.startsWith("image/png") ? "image/png" : (contentType.startsWith("image/webp") ? "image/webp" : "image/jpeg");
       const file = new File([inputBytes], "nova-camera-input", { type: mime });
       const modelForm = new FormData();
-      modelForm.set("prompt", FIXED_PROMPT);
+      modelForm.set("prompt", selectedPrompt);
       modelForm.set("input_image_0", file);
       modelForm.set("width", "1024");
       modelForm.set("height", "1365");
