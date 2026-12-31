@@ -31,7 +31,7 @@ Choose a photo and tap **Generate AI edit**. The page shows original and edited 
 
 ## Free usage and limits
 
-The Worker uses Cloudflare Workers AI. Cloudflare currently includes 10,000 Neurons per day at no charge; this resets at 00:00 UTC. Nova Camera adds its own limit of 20 requests globally per UTC day and 10 per network IP per day, leaving a buffer for other AI usage on the same Cloudflare account. Requests stop at the Nova Camera limit. They are not routed to a paid model or a paid fallback.
+The Worker uses Cloudflare Workers AI. Cloudflare currently includes 10,000 Neurons per day at no charge; this resets at 00:00 UTC. Nova Camera adds its own limit of 5 requests globally per UTC day and 5 per network IP per day, leaving a buffer for other AI usage on the same Cloudflare account. Requests stop at the Nova Camera limit. They are not routed to a paid model or a paid fallback.
 
 Cloudflare's account-level terms still apply: on a Free Workers plan, requests beyond the daily free allocation fail; on a Paid Workers plan, usage above that allocation can be billed. Nova Camera does not upgrade the plan or add a payment method.
 
