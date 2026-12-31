@@ -58,8 +58,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val FLUX_EDIT_URL =
             "https://nova-camera-ai.current-affairs-bd-tanin.workers.dev/api/edit"
-        private const val QWEN_EDIT_URL =
-            "https://prithivmlmods-qwen-image-edit-2509-loras-fast.hf.space/api/edit_image"
+        private const val QWEN_SPACE_URL =
+            "https://prithivmlmods-qwen-image-edit-2509-loras-fast.hf.space"
         private const val FLUX_MAX_IMAGE_EDGE = 511
         private const val QWEN_MAX_IMAGE_EDGE = 1024
         private const val MAX_UPLOAD_BYTES = 4 * 1024 * 1024
@@ -545,59 +545,122 @@ class MainActivity : AppCompatActivity() {
         val imageData = "data:image/jpeg;base64," +
             Base64.encodeToString(payload, Base64.NO_WRAP)
         val body = JSONObject().apply {
-            put("image_b64", imageData)
-            put("prompt", currentAiPrompt())
-            put("lora_adapter", "Light-Restoration")
-            put("seed", 0)
-            put("randomize_seed", true)
-            put("guidance_scale", 4.0)
-            put("steps", 8)
+            put("data", org.json.JSONArray().apply {
+                put(imageData)
+                put(currentAiPrompt())
+                put("Light-Restoration")
+                put(0)
+                put(true)
+                put(4.0)
+                put(8)
+            })
         }.toString().toByteArray(Charsets.UTF_8)
 
-        var connection: HttpURLConnection? = null
+        var submitConnection: HttpURLConnection? = null
+        var resultConnection: HttpURLConnection? = null
         try {
-            processingMessage.post { processingMessage.text = "Connecting to the public Qwen GPU queue…" }
-            connection = (URL(QWEN_EDIT_URL).openConnection() as HttpURLConnection).apply {
+            processingMessage.post { processingMessage.text = "Joining the public Qwen GPU queue…" }
+            submitConnection = (URL("$QWEN_SPACE_URL/gradio_api/call/edit_image").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = 45_000
-                readTimeout = 300_000
+                readTimeout = 60_000
                 useCaches = false
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 setRequestProperty("Accept", "application/json")
                 setFixedLengthStreamingMode(body.size)
             }
-            connection.outputStream.use { it.write(body) }
-            val responseCode = connection.responseCode
-            val responseText = (if (responseCode in 200..299) connection.inputStream else connection.errorStream)
+            submitConnection.outputStream.use { it.write(body) }
+            val submitCode = submitConnection.responseCode
+            val submitText = (if (submitCode in 200..299) submitConnection.inputStream else submitConnection.errorStream)
                 ?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (responseCode !in 200..299) {
-                val detail = try {
-                    JSONObject(responseText).optString("detail").ifBlank {
-                        JSONObject(responseText).optString("error")
-                    }
-                } catch (_: Exception) { "" }
-                val message = when (responseCode) {
-                    429 -> "Qwen's free GPU is busy or its free quota is exhausted. Switch to FLUX or try later."
-                    503 -> "Qwen's free GPU is starting up. Please try again in a little while."
-                    else -> detail.ifBlank { "Qwen AI is temporarily unavailable (HTTP $responseCode)." }
+            if (submitCode !in 200..299) {
+                val detail = try { JSONObject(submitText).optString("detail") } catch (_: Exception) { "" }
+                val message = when (submitCode) {
+                    429 -> "Qwen's shared free GPU is busy or rate-limited. Switch to FLUX or try later."
+                    503 -> "Qwen's free GPU is starting. Please try again shortly."
+                    else -> detail.ifBlank { "Qwen could not accept the request (HTTP $submitCode)." }
                 }
                 throw IOException(message)
             }
-            val resultJson = JSONObject(responseText)
-            val dataUrl = resultJson.optString("image")
-            val encoded = dataUrl.substringAfter(",", "")
-            if (encoded.isBlank()) throw IOException("Qwen returned no edited image.")
-            val imageBytes = Base64.decode(encoded, Base64.DEFAULT)
+            val eventId = JSONObject(submitText).optString("event_id")
+            if (eventId.isBlank()) throw IOException("Qwen did not return a queue ticket.")
+
+            processingMessage.post { processingMessage.text = "Qwen is editing your photo. Waiting for the GPU…" }
+            resultConnection = (URL("$QWEN_SPACE_URL/gradio_api/call/edit_image/$eventId").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 45_000
+                readTimeout = 300_000
+                useCaches = false
+                setRequestProperty("Accept", "text/event-stream")
+            }
+            val resultCode = resultConnection.responseCode
+            if (resultCode !in 200..299) {
+                val errorText = resultConnection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IOException(if (resultCode == 429 || resultCode == 503) {
+                    "Qwen's free GPU is currently unavailable. Switch to FLUX or try again later."
+                } else {
+                    "Qwen result request failed (HTTP $resultCode). $errorText".take(240)
+                })
+            }
+
+            var eventName = ""
+            var completionData = ""
+            resultConnection.inputStream.bufferedReader().use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.startsWith("event:")) eventName = line.substringAfter("event:").trim()
+                    if (line.startsWith("data:") && (eventName == "complete" || eventName == "error")) {
+                        completionData = line.substringAfter("data:").trim()
+                        break
+                    }
+                }
+            }
+            if (eventName == "error") throw IOException("Qwen could not complete this edit. Please try again.")
+            if (completionData.isBlank()) throw IOException("Qwen finished without returning an image.")
+
+            val imageDataUrl = findImageDataUrl(completionData)
+            val encodedImage = imageDataUrl.substringAfter(",", "")
+            if (encodedImage.isBlank()) throw IOException("Qwen returned no edited image.")
+            val imageBytes = Base64.decode(encodedImage, Base64.DEFAULT)
             return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
                 ?: throw IOException("The Qwen-edited photo could not be opened.")
         } catch (error: IOException) {
             throw error
         } catch (error: Exception) {
-            throw IOException("Could not connect to the public Qwen GPU. Check your internet and try again.", error)
+            throw IOException("Could not connect to Qwen's public GPU. Check your internet and try again.", error)
         } finally {
-            connection?.disconnect()
+            submitConnection?.disconnect()
+            resultConnection?.disconnect()
         }
+    }
+
+    private fun findImageDataUrl(jsonText: String): String {
+        fun find(value: Any?): String {
+            return when (value) {
+                is JSONObject -> {
+                    val direct = value.optString("image")
+                    if (direct.startsWith("data:image/")) direct
+                    else {
+                        var found = ""
+                        val keys = value.keys()
+                        while (keys.hasNext() && found.isBlank()) found = find(value.opt(keys.next()))
+                        found
+                    }
+                }
+                is org.json.JSONArray -> {
+                    var found = ""
+                    for (i in 0 until value.length()) {
+                        found = find(value.opt(i))
+                        if (found.isNotBlank()) break
+                    }
+                    found
+                }
+                is String -> if (value.startsWith("data:image/")) value else ""
+                else -> ""
+            }
+        }
+        return find(JSONObject(jsonText))
     }
 
     private fun decodeOrientedBitmap(file: File): Bitmap? {
