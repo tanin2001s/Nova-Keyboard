@@ -1,4 +1,4 @@
-# Nova Camera v1.2
+# Nova Camera v1.4
 
 Nova Camera is an Android camera app with a fixed generative AI photo-editing prompt:
 
@@ -10,10 +10,11 @@ Open the gear icon in the camera header to edit the AI prompt. Save stores it on
 
 ## Real AI editing
 
-The camera captures a temporary photo, prepares a small reference image, reads the saved prompt from camera settings, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 4B** through Cloudflare Workers AI with the fixed prompt and identity-preservation instructions. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
+The camera captures a temporary photo, prepares a model-compatible reference image (the current FLUX.2 Klein endpoint requires input images below 512×512), reads the saved prompt from camera settings, and sends it to the Nova Camera AI Worker. The Worker calls **FLUX.2 Klein 4B** through Cloudflare Workers AI using the exact prompt shown above. The returned AI-generated PNG is saved as a JPEG to **Pictures/Nova Camera**.
 
 - Front and rear cameras, rear flash/torch where supported.
 - Photo capture optimized for quality.
+- Tap anywhere on the camera preview to trigger autofocus and auto-exposure at that point.
 - Actual image-to-image AI editing; not just a local blur filter.
 - Processing status shown while the model edits the photo.
 - Only the final AI-edited image is saved to the Gallery.
@@ -38,7 +39,7 @@ Cloudflare's account-level terms still apply: on a Free Workers plan, requests b
 
 The camera photo is uploaded to Cloudflare Workers AI for editing, so an internet connection is required. The Nova Camera Worker does not store the photo or edited result; it stores only daily usage counters. Cloudflare lists Zero Data Retention for the FLUX.2 Klein 4B model. The app saves only the edited result locally.
 
-AI image editing is generative: it can occasionally alter fine details or facial features. Check the result before sharing it. It is not a direct connection to ChatGPT's image engine.
+AI image editing is generative: it can occasionally alter fine details or facial features. Check the result before sharing it. It is not a direct connection to ChatGPT's image engine. OpenAI API image editing is a separate paid service and requires an API key.
 
 ## Build
 
