@@ -54,7 +54,19 @@ jobs:
           test -s app/src/main/assets/js/three.module.js
           test -s app/src/main/assets/js/GLTFLoader.js
       - name: Validate game JavaScript
-        run: node --check app/src/main/assets/js/main.js
+        run: |
+          node --check app/src/main/assets/js/main.js
+          node --check scripts/smoke-test.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Browser smoke test for offline 3D assets and gameplay
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          python3 -m http.server 8765 --bind 127.0.0.1 > /tmp/gad-http.log 2>&1 &
+          for i in {1..20}; do curl -fsS http://127.0.0.1:8765/app/src/main/assets/game.html >/dev/null && break; sleep 1; done
+          node scripts/smoke-test.mjs
       - name: Build Android APK
         run: gradle assembleDebug --stacktrace
       - name: Verify APK
