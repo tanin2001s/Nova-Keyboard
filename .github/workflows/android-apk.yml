@@ -1,93 +1,45 @@
-name: Build and publish Nova Keyboard APK
-
+name: Build GLOBAL AIR DEFENSE APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
-
+    branches: [global-air-defense]
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Verify Android SDK
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          test -d "$ANDROID_HOME/platforms" || { echo "Android SDK platforms directory missing"; exit 1; }
-      - name: Bundle offline Bengali dictionary
-        run: |
-          set -euo pipefail
-          mkdir -p app/src/main/assets
-          curl --fail --location --silent --show-error \
-            "https://raw.githubusercontent.com/tahmid02016/bangla-wordlist/d3095ea05e5adcd55144e851d6aa1bb489af2e34/words.txt" \
-            -o /tmp/nova-bangla-words.txt
-          python3 - <<'PY'
-          from pathlib import Path
-          words = Path("/tmp/nova-bangla-words.txt").read_text(encoding="utf-8").splitlines()
-          assert len(words) >= 400000, f"dictionary unexpectedly small: {len(words)}"
-          assert words == sorted(words), "Bengali dictionary must remain sorted for binary-search suggestions"
-          assert all(words), "dictionary contains an empty entry"
-          print(f"Validated {len(words):,} sorted Bengali words")
-          PY
-          gzip -9 -n -c /tmp/nova-bangla-words.txt > app/src/main/assets/bn_words.txt.gz
-          test -s app/src/main/assets/bn_words.txt.gz
-          echo "Bundled Bengali dictionary: $(wc -l < /tmp/nova-bangla-words.txt) words; $(du -h app/src/main/assets/bn_words.txt.gz | cut -f1) compressed"
+        with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Run JVM unit tests
-        run: gradle testDebugUnitTest --stacktrace
-      - name: Build debug APK
+        with: { gradle-version: '8.9' }
+      - name: Build Android APK
         run: gradle assembleDebug --stacktrace
-      - name: Smoke test built-in Nova AI
+      - name: Verify APK
         run: |
           set -euo pipefail
-          test_ai() {
-            local payload="$1"
-            local response
-            response="$(curl --fail --silent --show-error --max-time 45 \
-              -X POST "https://nova-ai.current-affairs-bd-tanin.workers.dev/api" \
-              -H "Content-Type: application/json" \
-              -H "X-Nova-Client: nova-personal-client-2026-12-v1" \
-              --data "$payload")"
-            echo "$response" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("success") and d.get("result","").strip(), d; print("AI smoke test passed:", d["result"][:100])'
-          }
-          test_ai '{"action":"grammar","text":"he don\u0027t know nothing"}'
-          test_ai '{"action":"translate","text":"Good morning","targetLanguage":"bn"}'
-          test_ai '{"action":"ask","text":"Hello","question":"Say hello in Bangla"}'
-      - name: Verify APK signature and package
-        run: |
-          set -euo pipefail
-          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          APK="$(find app/build/outputs/apk/debug -name '*.apk' -print -quit)"
           test -n "$APK"
-          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.novakeyboard' versionCode='10' versionName='1.9'"
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$TOOLS/apksigner" verify --verbose "$APK"
+          "$TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.tanin.globalairdefense'"
           mkdir -p dist
-          cp "$APK" dist/Nova-Keyboard.apk
-          sha256sum dist/Nova-Keyboard.apk
-      - name: Upload build artifact (ZIP)
-        uses: actions/upload-artifact@v4
+          cp "$APK" dist/GLOBAL-AIR-DEFENSE.apk
+          sha256sum dist/GLOBAL-AIR-DEFENSE.apk
+      - uses: actions/upload-artifact@v4
         with:
-          name: nova-keyboard-debug-apk
-          path: dist/Nova-Keyboard.apk
+          name: GLOBAL-AIR-DEFENSE-APK
+          path: dist/GLOBAL-AIR-DEFENSE.apk
           if-no-files-found: error
           retention-days: 30
-      - name: Publish direct APK download
-        if: github.ref == 'refs/heads/main'
+      - name: Publish direct APK release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: nova-v1.9-build-${{ github.run_number }}
-          name: Nova Keyboard v1.9 (build ${{ github.run_number }})
+          tag_name: global-air-defense-v1.0-build-${{ github.run_number }}
+          name: GLOBAL AIR DEFENSE v1.0 (build ${{ github.run_number }})
           body: |
-            Personal-use Nova Keyboard APK.
-            Download the attached APK file directly and install it on Android.
-          files: dist/Nova-Keyboard.apk
+            Android game prototype. APK is debug-signed for personal installation.
+            Assets and audio licenses are documented in the repository.
+          files: dist/GLOBAL-AIR-DEFENSE.apk
           make_latest: true
