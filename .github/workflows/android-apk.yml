@@ -81,7 +81,8 @@ jobs:
               if not saved: raise RuntimeError("All extracted audio URLs failed")
             except Exception as exc:
               print(f"::warning::Recorded CC0 audio {filename} unavailable: {exc}")
-          PY          test -s app/src/main/assets/js/three.module.js
+          PY
+          test -s app/src/main/assets/js/three.module.js
           test -s app/src/main/assets/js/GLTFLoader.js
       - name: Validate game JavaScript
         run: node --check app/src/main/assets/js/main.js
