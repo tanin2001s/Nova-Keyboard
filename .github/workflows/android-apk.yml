@@ -58,7 +58,7 @@ jobs:
           }
           download_audio minigun.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Phalanx_Weapon_System_Conducts_Pre-Action_Calibration_Firing_Exercise_at_Al-Tanf_Garrison_(954568).webm" 2 7
           download_audio explosion.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Explosions-LS100152.ogg" 0 5
-          download_audio jet-flyby.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/F-14A_Tomcat_supersonic_flyby,_1986.ogv" 0 9
+          download_audio jet-flyby.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/WWS_SaabJ35DDraken8211passingtwotimes.ogg" 15 9
           download_audio rocket-launch.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Apollo_8_liftoff.ogg" 15 5
           download_audio motor.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Compressor_motor.ogg" 0 3
           download_audio radar.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Search_Radar_Detection_Sound.ogg" 0 3
