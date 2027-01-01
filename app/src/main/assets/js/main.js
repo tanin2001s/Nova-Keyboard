@@ -5,6 +5,7 @@ const canvas=document.getElementById('scene');
 const gunAudio=new Audio('./audio/minigun.mp3');gunAudio.loop=true;gunAudio.volume=.62;gunAudio.preload='auto';
 const impactAudio=new Audio('./audio/explosion.mp3');impactAudio.volume=.72;impactAudio.preload='auto';
 const jetAudio=new Audio('./audio/jet-flyby.mp3');jetAudio.volume=.25;jetAudio.preload='auto';
+const rocketAudio=new Audio('./audio/rocket-launch.mp3');rocketAudio.volume=.48;rocketAudio.preload='auto';
 function playOneShot(base){const a=base.cloneNode();a.volume=base.volume;a.play().catch(()=>{});}
 
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
@@ -223,6 +224,7 @@ function explode(pos){
 }
 function fireOnce(){
  if(weaponIndex===3){
+   if(ammo<=0){showToast('DECOY CANISTERS EMPTY');return;}
    if(environmentIndex!==2){showToast('SIREN IS A NAVAL DECOY  •  SELECT OPEN SEA');return;}
    const incoming=targets.find(t=>t.alive&&t.kind==='missile');
    if(!incoming){showToast('SIREN  •  NO INCOMING MISSILE TRACK');return;}
@@ -230,6 +232,7 @@ function fireOnce(){
  }
  if(ammo<=0){showToast('AMMUNITION DEPLETED');firing=false;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent='FIRE OFF';return;}
  ammo--;shots++;
+ if(weaponIndex===4)playOneShot(rocketAudio);
  const target=chooseTarget();addTracer(target);
  if(target){
    const a=aimAngles(target);const err=Math.hypot(a.yaw-weaponYaw.rotation.y,a.pitch-weaponPitch.rotation.x);
@@ -248,7 +251,7 @@ function updateHud(){
 }
 
 const weaponNames=['C-RAM CENTURION','PHALANX CIWS','TYPE 1130','SIREN / NAVAL DECOY','IRON DOME'];
-function setWeapon(i){weaponIndex=i;ammo=Math.round([450,450,500,30,24][i]*(1+ammoUpgrade*.12));buildWeapon();document.getElementById('fire').textContent=i===3?'DEPLOY DECOY':'FIRE OFF';document.getElementById('fire').classList.remove('active');firing=false;gunAudio.pause();updateHud();showToast(weaponNames[i]+' READY');}
+function setWeapon(i){weaponIndex=i;ammo=Math.round([450,450,500,30,24][i]*(1+ammoUpgrade*.12));buildWeapon();document.getElementById('fire').textContent=i===3?'DEPLOY DECOY':i===4?'LAUNCH':'FIRE OFF';document.getElementById('fire').classList.remove('active');firing=false;gunAudio.pause();updateHud();showToast(weaponNames[i]+' READY');}
 function setEnvironment(i){
  environmentIndex=i;
  const sky=[0x8297a0,0x101b2a,0x7896a4,0x9aa9ae,0xd6b78c][i];
@@ -261,7 +264,7 @@ document.getElementById('environment').addEventListener('change',e=>setEnvironme
 document.getElementById('mode').addEventListener('change',e=>{freeMode=e.target.selectedIndex===1;wave=1;baseIntegrity=100;targets.forEach(removeTarget);spawnClock=.3;showToast(freeMode?'FREE SIMULATION':'MISSION MODE');});
 document.getElementById('track').addEventListener('click',e=>{tracking=!tracking;e.currentTarget.classList.toggle('active',tracking);e.currentTarget.textContent=tracking?'TRACKING':'AUTO TRACK';});
 document.getElementById('fire').addEventListener('click',e=>{firing=!firing;e.currentTarget.classList.toggle('active',firing);e.currentTarget.textContent=firing?'FIRE ON':'FIRE OFF';if(firing){gunAudio.currentTime=0;gunAudio.play().catch(()=>{});}else{gunAudio.pause();gunAudio.currentTime=0;}});
-document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'RESUME':'PAUSE';if(paused)gunAudio.pause();else if(firing)gunAudio.play().catch(()=>{});showToast(paused?'SIMULATION PAUSED':'SIMULATION RESUMED');});
+document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'RESUME':'PAUSE';if(paused)gunAudio.pause();else if(firing&&weaponIndex<3)gunAudio.play().catch(()=>{});showToast(paused?'SIMULATION PAUSED':'SIMULATION RESUMED');});
 document.getElementById('camera').addEventListener('click',e=>{cameraFar=!cameraFar;e.currentTarget.classList.toggle('active',cameraFar);showToast(cameraFar?'WIDE CAMERA':'GUN CAMERA');});
 document.getElementById('shop').addEventListener('click',()=>{refreshShop();document.getElementById('shopPanel').style.display='block';paused=true;document.getElementById('pause').textContent='RESUME';});
 document.getElementById('restart').addEventListener('click',()=>{
@@ -290,7 +293,7 @@ function animate(now){
  requestAnimationFrame(animate);
  const dt=Math.min((now-last)/1000,.05);last=now;
  if(!paused){
-   if(firing&&gunAudio.paused)gunAudio.play().catch(()=>{});if(!firing&&!gunAudio.paused)gunAudio.pause();
+   if(firing&&weaponIndex<3&&gunAudio.paused)gunAudio.play().catch(()=>{});if((!firing||weaponIndex>=3)&&!gunAudio.paused)gunAudio.pause();
    if(tracking){const t=chooseTarget();if(t){const a=aimAngles(t);weaponYaw.rotation.y=THREE.MathUtils.damp(weaponYaw.rotation.y,a.yaw,2.5,dt);weaponPitch.rotation.x=THREE.MathUtils.damp(weaponPitch.rotation.x,a.pitch,2.5,dt);}}
    if(firing){fireClock-=dt;if(fireClock<=0){fireClock=(weaponIndex===2?.065:weaponIndex<3?.085:weaponIndex===3?.35:.55)*Math.pow(.91,rateUpgrade);fireOnce();}}
    if(weaponIndex<3)barrelCluster.rotation.z+=dt*(firing?weaponIndex===2?34:22:0);
