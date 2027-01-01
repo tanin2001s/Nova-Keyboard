@@ -27,7 +27,7 @@ class MainActivity: Activity(){
  override fun onResume(){super.onResume();if(::game.isInitialized)game.onResume()};override fun onPause(){if(::game.isInitialized)game.onPause();super.onPause()}
  inner class GameView:GLSurfaceView(this@MainActivity){val renderer=DefenseRenderer();var x0=0f;var y0=0f;init{setEGLContextClientVersion(2);setRenderer(renderer);renderMode=RENDERMODE_CONTINUOUSLY;setOnTouchListener{_,e->when(e.action){0->{x0=e.x;y0=e.y;true};2->{val dx=e.x-x0;val dy=e.y-y0;x0=e.x;y0=e.y;renderer.yaw=(-dx*.006f+renderer.yaw).coerceIn(-1.2f,1.2f);renderer.pitch=(dy*.004f+renderer.pitch).coerceIn(-.2f,.55f);true};else->false}}}}
 }
-private class DefenseRenderer:GLSurfaceView.Renderer{
+class DefenseRenderer:GLSurfaceView.Renderer{
  @Volatile var yaw=0f;@Volatile var pitch=.1f;@Volatile var firing=false;@Volatile var locked=false;@Volatile var system=0
  private val proj=FloatArray(16);private val view=FloatArray(16);private val model=FloatArray(16);private val tmp=FloatArray(16);private var program=0;private var a=0;private var c=0;private var t=0f;private var spin=0f
  private val vs="attribute vec3 p; uniform mat4 m; void main(){gl_Position=m*vec4(p,1.0);}";private val fs="precision mediump float; uniform vec4 col; void main(){gl_FragColor=col;}"
@@ -38,10 +38,10 @@ private class DefenseRenderer:GLSurfaceView.Renderer{
  for(i in -3..3){box(i*6f,1.3f,-25f,4.8f,2.6f,3f,.31f,.35f,.33f);box(i*6f,2.65f,-25f,4.8f,.1f,3f,.17f,.20f,.19f)}
  // large close foreground CIWS mount and armored traverse
  cyl(0f,-.08f,1.5f,1.65f,.42f,.24f,.28f,.25f);cyl(0f,.2f,1.5f,1.42f,.22f,.38f,.41f,.36f);cyl(0f,.42f,1.5f,1.22f,.2f,.12f,.16f,.14f)
- Matrix.setIdentityM(model,0);Matrix.translateM(model,0,0f,.72f,1.5f);Matrix.rotateM(model,0,Math.toDegrees(yaw),0f,1f,0f);Matrix.rotateM(model,0,Math.toDegrees(pitch),1f,0f,0f)
+ Matrix.setIdentityM(model,0);Matrix.translateM(model,0,0f,.72f,1.5f);Matrix.rotateM(model,0,yaw*57.29578f,0f,1f,0f);Matrix.rotateM(model,0,pitch*57.29578f,1f,0f,0f)
  part(0f,0f,0f,1.7f,.7f,1.2f,.26f,.30f,.26f);part(0f,.12f,.42f,1.1f,.5f,.65f,.19f,.23f,.20f);part(-.7f,.05f,-.4f,.18f,.2f,.9f,.12f,.15f,.13f);part(.7f,.05f,-.4f,.18f,.2f,.9f,.12f,.15f,.13f)
  // six separate heavy barrels in a rotating cluster, close to camera
- for(i in 0..5){val ang=i*1.047f+spin;val xx=cos(ang)*.34f;val yy=sin(ang)*.34f;part(xx,yy,-1.4f,.12f,.12f,2.3f,.11f,.13f,.12f);part(xx,yy,-2.58f,.15f,.15f,.18f,.045f,.05f,.05f)}
+ for(i in 0..5){val ang=i*1.047f+spin;val xx=cos(ang.toDouble()).toFloat()*.34f;val yy=sin(ang.toDouble()).toFloat()*.34f;part(xx,yy,-1.4f,.12f,.12f,2.3f,.11f,.13f,.12f);part(xx,yy,-2.58f,.15f,.15f,.18f,.045f,.05f,.05f)}
  part(0f,.58f,.12f,.65f,.16f,.38f,.38f,.42f,.38f);part(0f,.82f,.1f,.5f,.22f,.32f,.13f,.17f,.15f)
  if(firing){part(0f,0f,-3.4f,.22f,.22f,.55f,1f,.52f,.12f)}
  for(i in 0..4){val x=sin(t*.32f+i*1.4f)*8f;val z=-13f-i*4f;val y=5f+sin(t*.6f+i)*.6f;box(x,y,z,1.1f,.12f,.38f,.16f,.19f,.19f);box(x,y,z-.05f,.18f,.1f,1.8f,.14f,.16f,.16f);box(x,y+.04f,z+.4f,.6f,.08f,.34f,.18f,.2f,.18f)}
