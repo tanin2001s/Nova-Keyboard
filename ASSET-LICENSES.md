@@ -4,7 +4,7 @@
 - Three.js r160 core and GLTFLoader are bundled at build time from jsDelivr's npm distribution.
 - Three.js is distributed under the MIT License: https://github.com/mrdoob/three.js/blob/dev/LICENSE
 
-## 3D aircraft
+## 3D models
 The Android build workflow downloads these model files from Mint's free 3D model library:
 - Modern Fighter Jet: https://mint.gg/free-3d-models/modern-fighter-jet
 - Military Surveillance Drone: https://mint.gg/free-3d-models/military-surveillance-drone
@@ -16,14 +16,14 @@ The Android build workflow downloads these model files from Mint's free 3D model
 
 Mint states that its model library assets are dedicated to the public domain under CC0 1.0 Universal, including model textures, with no attribution requirement. The workflow validates each GLB binary header and the game uses built-in fallback meshes if an individual model download is unavailable.
 
-## Recorded sound effects (CC0)
-The workflow extracts audio preview URLs from SoundSpool pages for these Freesound CC0 recordings, then encodes local MP3 copies for offline playback:
-- "MiniGun Shooting (Awesome Sound)" by Steelskull — CC0 / Public Domain: https://soundspool.com/sounds/minigun-shooting-awesome-sound
-- "Explosion / Gun" by SamsterBirdies — CC0 / Public Domain: https://soundspool.com/sounds/explosion-gun
-- "air show flyby 2007-08-18" by xyzr_kx — CC0 / Public Domain: https://soundspool.com/sounds/air-show-flyby-2007-08-18
-- "Far Away Rocket Launch" by qubodup — CC0 / Public Domain: https://soundspool.com/sounds/far-away-rocket-launch
+## Recorded sound effects (U.S. Government public-domain video audio)
+The build workflow downloads the public-domain DVIDS MP4 sources, extracts short audio clips with FFmpeg, and packages only the MP3 audio into the APK:
+- CIWS gunfire: "Phalanx Close-In Weapons System (CIWS)", video by PO1 Jesse Monford, Defense Media Activity – Navy Production, DVIDS video 462336: https://www.dvidshub.net/video/462336/phalanx-close-weapons-system-ciws
+- Explosion / impact ambience: "Mortars Live-Fire Training", video by SSG James Avery, 1st Brigade Combat Team, 10th Mountain Division, DVIDS video 582456: https://www.dvidshub.net/video/582456/mortars-live-fire-training
+- Jet flyby: "149th Fighter Wing Flyover in Lubbock, Texas", video by Texas Military Department, DVIDS video 752141: https://www.dvidshub.net/video/752141/149th-fighter-wing-flyover-lubbock-texas
+- Missile launch: "USS Shoup Launches SM-2 Missile During Live Fire With a Purpose Exercise", video by Neil Mabini, Naval Surface Warfare Center, Corona Division, DVIDS video 857966: https://www.dvidshub.net/video/857966/uss-shoup-launches-sm-2-missile-during-live-fire-with-purpose-exercise
 
-The game uses the minigun recording for firing, the explosion recording for destroyed targets, and the aircraft flyby recording for air traffic, and the rocket-launch recording for Iron Dome launches. Source pages identify the sounds as CC0; no attribution is required, but the source links are retained here.
+Each source page marks the work PUBLIC DOMAIN. DVIDS requests compliance with its copyright restrictions and appropriate media attribution; credits are retained here. The app uses the extracted audio only, not the source videos.
 
 ## Scope note
 The weapon/turret models are procedural game models, not manufacturer-grade replicas. Audio and visual balance still need device QA.
