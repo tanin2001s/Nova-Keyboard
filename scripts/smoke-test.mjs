@@ -70,6 +70,15 @@ try {
   if (!shopVisible) throw new Error('Upgrade shop did not open');
   await page.locator('#closeShop').click();
   await page.locator('#camera').click();
+  const beforeDrag = await page.evaluate(() => window.__GAD_STATS().yaw);
+  const canvas = page.locator('#scene');
+  const bounds = await canvas.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * .5, bounds.y + bounds.height * .6);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * .35, bounds.y + bounds.height * .6, { steps: 5 });
+  await page.mouse.up();
+  const afterDrag = await page.evaluate(() => window.__GAD_STATS().yaw);
+  if (!(afterDrag > beforeDrag)) throw new Error('Dragging left did not traverse turret left (yaw should increase): ' + beforeDrag + ' -> ' + afterDrag);
   await page.locator('#fire').click();
   await page.locator('#fire').click();
   await page.locator('#restart').click();
