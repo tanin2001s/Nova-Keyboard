@@ -5,6 +5,9 @@ on:
     branches: [global-air-defense]
 permissions:
   contents: write
+concurrency:
+  group: global-air-defense-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
