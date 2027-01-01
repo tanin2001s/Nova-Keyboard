@@ -14,4 +14,5 @@ android {
 }
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
+    implementation("org.mozilla:rhino:1.7.15")
 }
