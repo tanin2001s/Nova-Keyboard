@@ -25,6 +25,12 @@
 select,button{background:#15231f;color:#dce9e4;border:1px solid #527d6e;border-radius:4px;padding:8px 9px;font-size:10px;font-weight:700;letter-spacing:.5px}
 button.active{background:#8c3027;border-color:#d56b59}button.track{background:#194638}
 .actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+#shopPanel{display:none;position:absolute;z-index:4;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);background:#0a1718f2;border:1px solid #6ab79b;border-radius:8px;padding:14px;box-shadow:0 12px 45px #000b;pointer-events:auto}
+#shopPanel h2{font-size:14px;letter-spacing:2px;margin:0 0 8px;color:#d8e8dc}
+#shopPanel p{font:11px monospace;color:#9fc4b4}
+.shoprow{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #42645866;padding:7px 0;font-size:11px}
+.shoprow span{color:#c8d9d0}#shopPanel button{min-width:104px}
+
 #toast{position:absolute;left:50%;top:60%;transform:translateX(-50%);font:800 13px monospace;color:#ffe29b;opacity:0;transition:opacity .15s}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:#071014;color:#c7e2d5;font:700 13px monospace;letter-spacing:2px;z-index:5}
 @media(max-height:420px){.radar{width:88px;height:88px;top:56px}.reticle{top:44%;width:34px;height:34px}.reticle:before{width:52px;left:-10px;top:16px}.reticle:after{height:52px;top:-10px;left:16px}select,button{padding:6px;font-size:9px}.bottom{bottom:6px}}
@@ -38,6 +44,7 @@ button.active{background:#8c3027;border-color:#d56b59}button.track{background:#1
  <div class="top"><div><div class="brand">GLOBAL AIR DEFENSE</div><div class="sub">AIRSPACE COMMAND / SECTOR 04</div></div><div class="readout" id="readout">RADAR SEARCH<br>AMMO 450</div></div>
  <div class="radar"><div class="ring"></div><div class="sweep"></div><div class="blip" id="blip"></div></div>
  <div class="reticle"></div><div id="toast"></div>
+ <div id="shopPanel"><h2>DEFENSE SYSTEMS / FIELD UPGRADES</h2><p id="shopCredits">CREDITS 0</p><div class="shoprow"><span>Extended ammunition reserve</span><button id="buyAmmo">BUY · 180</button></div><div class="shoprow"><span>Fire-control precision</span><button id="buyAim">BUY · 240</button></div><div class="shoprow"><span>Rapid feed mechanism</span><button id="buyRate">BUY · 300</button></div><div class="shoprow"><span>Graphics quality</span><select id="quality"><option>PERFORMANCE</option><option>HIGH</option></select></div><div class="shoprow"><span>Save data stays on this device</span><button id="closeShop">CLOSE</button></div></div>
  <div class="bottom">
   <div class="panel selects">
    <select id="weapon"><option>C-RAM CENTURION</option><option>PHALANX CIWS</option><option>TYPE 1130</option><option>PANTSIR-S1</option><option>IRON DOME</option></select>
@@ -45,7 +52,7 @@ button.active{background:#8c3027;border-color:#d56b59}button.track{background:#1
    <select id="mode"><option>MISSION</option><option>FREE SIMULATION</option></select>
   </div>
   <div class="panel actions">
-   <button id="camera">CAMERA</button><button id="track" class="track">AUTO TRACK</button><button id="fire">FIRE OFF</button><button id="pause">PAUSE</button>
+   <button id="camera">CAMERA</button><button id="track" class="track">AUTO TRACK</button><button id="fire">FIRE OFF</button><button id="shop">SHOP</button><button id="pause">PAUSE</button>
   </div>
  </div>
 </div>
