@@ -340,7 +340,7 @@ function animate(now){
    const aliveCount=targets.filter(t=>t.alive).length;
    const maySpawn=freeMode?aliveCount<6:(waveSpawnsLeft>0&&aliveCount<3);
    if(spawnClock<=0&&maySpawn){
-     const typePool=weaponIndex===4?(Math.random()<.7?['missile']:['drone']):(environmentIndex===2&&Math.random()<.38?['missile']:['fighter','heli','drone','bomber']);
+     const typePool=weaponIndex===4?(Math.random()<.7?['missile']:['drone']):weaponIndex===3?(environmentIndex===2&&Math.random()<.38?['missile']:['fighter','heli','drone','bomber']):(Math.random()<(environmentIndex===2?.38:.18)?['missile']:['fighter','heli','drone','bomber']);
      addTarget(typePool[Math.floor(Math.random()*typePool.length)]);
      if(!freeMode)waveSpawnsLeft--;
      spawnClock=freeMode?2.2:.9;
