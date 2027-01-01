@@ -43,7 +43,7 @@ let weaponIndex=0,environmentIndex=0,freeMode=false,paused=false,tracking=false,
 const SAVE_KEY='globalAirDefense.v1';
 let saved={};try{saved=JSON.parse(localStorage.getItem(SAVE_KEY)||'{}');}catch(e){saved={};}
 let credits=Number(saved.credits||0),ammoUpgrade=Number(saved.ammoUpgrade||0),aimUpgrade=Number(saved.aimUpgrade||0),rateUpgrade=Number(saved.rateUpgrade||0);
-let baseIntegrity=100,ammo=Math.round(450*(1+ammoUpgrade*.12)),kills=0,shots=0,wave=1,waveSpawnsLeft=3,spawnClock=1.8,fireClock=0,spin=0,toastClock=0;
+let baseIntegrity=100,ammo=Math.round(450*(1+ammoUpgrade*.12)),kills=0,diverted=0,shots=0,wave=1,waveSpawnsLeft=3,spawnClock=1.8,fireClock=0,spin=0,toastClock=0;
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({credits,ammoUpgrade,aimUpgrade,rateUpgrade}));}catch(e){}}
 function refreshShop(){
  document.getElementById('shopCredits').textContent='CREDITS '+credits+'  •  AMMO LV '+ammoUpgrade+'  •  AIM LV '+aimUpgrade+'  •  RATE LV '+rateUpgrade;
@@ -51,7 +51,7 @@ function refreshShop(){
  document.getElementById('buyAim').textContent='BUY · '+(240+aimUpgrade*160);
  document.getElementById('buyRate').textContent='BUY · '+(300+rateUpgrade*200);
 }
-const targets=[],tracers=[],explosions=[];
+const targets=[],tracers=[],explosions=[],decoyEffects=[];
 const templates={};
 const loader=new GLTFLoader();
 const modelPaths={fighter:'./models/modern-fighter-jet.glb',drone:'./models/military-surveillance-drone.glb',heli:'./models/attack-helicopter.glb',bomber:'./models/stealth-bomber-flying-wing.glb',carrier:'./models/aircraft-carrier.glb',barracks:'./models/military-barracks-building.glb',armyBase:'./models/army-base.glb'};
@@ -230,13 +230,17 @@ function explode(pos){
  const halo=new THREE.Mesh(new THREE.SphereGeometry(.95,12,8),new THREE.MeshBasicMaterial({color:0xffd17a,transparent:true,opacity:.25,wireframe:true}));group.add(halo);
  explosions.push({group,life:.7,max:.7});
 }
+function decoyPulse(pos){
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.38,.045,8,28),new THREE.MeshBasicMaterial({color:0x6ce5d4,transparent:true,opacity:.9}));
+ ring.position.copy(pos);ring.lookAt(camera.position);scene.add(ring);decoyEffects.push({ring,life:.85,max:.85});
+}
 function fireOnce(){
  if(weaponIndex===3){
    if(ammo<=0){showToast('DECOY CANISTERS EMPTY');return;}
    if(environmentIndex!==2){showToast('SIREN IS A NAVAL DECOY  •  SELECT OPEN SEA');return;}
    const incoming=targets.find(t=>t.alive&&t.kind==='missile');
    if(!incoming){showToast('SIREN  •  NO INCOMING MISSILE TRACK');return;}
-   ammo--;shots++;const p=incoming.obj.position.clone();removeTarget(incoming);explode(p);kills++;credits+=60;persist();refreshShop();showToast('SIREN DECOY  •  MISSILE DIVERTED');updateHud();return;
+   ammo--;shots++;const p=incoming.obj.position.clone();removeTarget(incoming);decoyPulse(p);diverted++;credits+=60;persist();refreshShop();showToast('SIREN DECOY  •  MISSILE DIVERTED');updateHud();return;
  }
  if(ammo<=0){showToast('AMMUNITION DEPLETED');firing=false;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent='FIRE OFF';return;}
  ammo--;shots++;
@@ -254,7 +258,7 @@ function fireOnce(){
 }
 function updateHud(){
  const count=targets.filter(t=>t.alive).length;
- document.getElementById('readout').innerHTML='WAVE '+wave+'<br>TRACKS '+count+' &nbsp; KILLS '+kills+'<br>AMMO '+ammo+' &nbsp; BASE '+baseIntegrity+'%';
+ document.getElementById('readout').innerHTML='WAVE '+wave+'<br>TRACKS '+count+' &nbsp; KILLS '+kills+'<br>DIVERTED '+diverted+' &nbsp; AMMO '+ammo+'<br>BASE '+baseIntegrity+'%';
  const b=document.getElementById('blip');const t=targets.find(x=>x.alive);if(t){b.style.opacity='1';b.style.left=(50+THREE.MathUtils.clamp(t.x/30*40,-40,40))+'%';b.style.top=(50+THREE.MathUtils.clamp(-t.z/70*40,-40,40))+'%';}else b.style.opacity='.22';
 }
 
@@ -276,7 +280,7 @@ document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.c
 document.getElementById('camera').addEventListener('click',e=>{cameraFar=!cameraFar;e.currentTarget.classList.toggle('active',cameraFar);showToast(cameraFar?'WIDE CAMERA':'GUN CAMERA');});
 document.getElementById('shop').addEventListener('click',()=>{refreshShop();document.getElementById('shopPanel').style.display='block';paused=true;document.getElementById('pause').textContent='RESUME';});
 document.getElementById('restart').addEventListener('click',()=>{
- targets.forEach(removeTarget);targets.length=0;kills=0;shots=0;wave=1;waveSpawnsLeft=3;baseIntegrity=100;ammo=Math.round([450,450,500,30,24][weaponIndex]*(1+ammoUpgrade*.12));spawnClock=.5;fireClock=0;paused=false;firing=false;gunAudio.pause();gunAudio.currentTime=0;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent=weaponIndex===3?'DEPLOY DECOY':weaponIndex===4?'LAUNCH':'FIRE OFF';document.getElementById('pause').textContent='PAUSE';showToast('MISSION RESTARTED');updateHud();
+ targets.forEach(removeTarget);targets.length=0;kills=0;diverted=0;shots=0;wave=1;waveSpawnsLeft=3;baseIntegrity=100;ammo=Math.round([450,450,500,30,24][weaponIndex]*(1+ammoUpgrade*.12));spawnClock=.5;fireClock=0;paused=false;firing=false;gunAudio.pause();gunAudio.currentTime=0;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent=weaponIndex===3?'DEPLOY DECOY':weaponIndex===4?'LAUNCH':'FIRE OFF';document.getElementById('pause').textContent='PAUSE';showToast('MISSION RESTARTED');updateHud();
 });
 document.getElementById('closeShop').addEventListener('click',()=>{document.getElementById('shopPanel').style.display='none';paused=false;document.getElementById('pause').textContent='PAUSE';});
 function buyUpgrade(key,cost,label){
@@ -328,6 +332,7 @@ function animate(now){
    
    tracers.forEach((x,i)=>{x.life-=dt;x.line.material.opacity=Math.max(0,x.life/.12);if(x.life<=0){scene.remove(x.line);x.line.geometry.dispose();x.line.material.dispose();tracers.splice(i,1);}});
    explosions.forEach((x,i)=>{x.life-=dt;const k=1-x.life/x.max;x.group.scale.setScalar(.4+k*1.9);x.group.children.forEach(m=>{m.material.opacity=Math.max(0,x.life/x.max);});if(x.life<=0){scene.remove(x.group);explosions.splice(i,1);}});
+   decoyEffects.forEach((x,i)=>{x.life-=dt;const k=1-x.life/x.max;x.ring.scale.setScalar(1+k*3.5);x.ring.material.opacity=Math.max(0,x.life/x.max);if(x.life<=0){scene.remove(x.ring);x.ring.geometry.dispose();x.ring.material.dispose();decoyEffects.splice(i,1);}});
    if(toastClock>0){toastClock-=dt;if(toastClock<=0)document.getElementById('toast').style.opacity='0';}
    if(cameraFar){camera.position.lerp(new THREE.Vector3(0,6.2,15),dt*1.5);camera.lookAt(0,1,-18);}else{camera.position.lerp(new THREE.Vector3(0,3.2,8.3),dt*1.5);camera.lookAt(0,1.2,-14);}
  }
