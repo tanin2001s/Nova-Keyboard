@@ -10,6 +10,9 @@ The Android build workflow downloads these model files from Mint's free 3D model
 - Military Surveillance Drone: https://mint.gg/free-3d-models/military-surveillance-drone
 - Attack Helicopter: https://mint.gg/free-3d-models/attack-helicopter
 - Stealth Bomber Flying Wing: https://mint.gg/free-3d-models/stealth-bomber-flying-wing
+- Aircraft Carrier: https://mint.gg/free-3d-models/aircraft-carrier
+- Military Barracks Building: https://mint.gg/free-3d-models/military-barracks-building
+- Army Base: https://mint.gg/free-3d-models/collection/military-bases-and-bunkers
 
 Mint states that its model library assets are dedicated to the public domain under CC0 1.0 Universal, including model textures, with no attribution requirement. The workflow validates each GLB binary header and the game uses built-in fallback meshes if an individual model download is unavailable.
 
