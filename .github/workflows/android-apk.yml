@@ -53,6 +53,9 @@ jobs:
           download_audio explosion.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Explosions-LS100152.ogg" 0 5
           download_audio jet-flyby.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/F-14A_Tomcat_supersonic_flyby,_1986.ogv" 0 9
           download_audio rocket-launch.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Apollo_8_liftoff.ogg" 15 5
+          download_audio motor.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Compressor_motor.ogg" 0 3
+          download_audio radar.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Search_Radar_Detection_Sound.ogg" 0 3
+          download_audio ambient.mp3 "https://commons.wikimedia.org/wiki/Special:Redirect/file/Wind_in_Swedish_pine_forest_at_25_mps.ogg" 10 12
           test -s app/src/main/assets/js/three.module.js
           test -s app/src/main/assets/js/GLTFLoader.js
       - name: Validate game JavaScript
