@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from './GLTFLoader.js';
 
 const canvas=document.getElementById('scene');
+const gunAudio=new Audio('./audio/minigun.mp3');gunAudio.loop=true;gunAudio.volume=.62;gunAudio.preload='auto';
+const impactAudio=new Audio('./audio/explosion.mp3');impactAudio.volume=.72;impactAudio.preload='auto';
+const jetAudio=new Audio('./audio/jet-flyby.mp3');jetAudio.volume=.25;jetAudio.preload='auto';
+function playOneShot(base){const a=base.cloneNode();a.volume=base.volume;a.play().catch(()=>{});}
+
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
 renderer.setSize(innerWidth,innerHeight);
@@ -164,6 +169,7 @@ function targetFallback(kind){
  return g;
 }
 function addTarget(kind){
+ if(kind==='fighter'||kind==='bomber')playOneShot(jetAudio);
  const source=templates[kind];
  let obj=source?source.clone(true):targetFallback(kind);
  obj.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
@@ -187,6 +193,7 @@ function addTracer(target){
  scene.add(line);tracers.push({line,life:.12});
 }
 function explode(pos){
+ playOneShot(impactAudio);
  const group=new THREE.Group();scene.add(group);group.position.copy(pos);
  const core=new THREE.Mesh(new THREE.SphereGeometry(.55,12,8),new THREE.MeshBasicMaterial({color:0xff8a32,transparent:true,opacity:.9}));group.add(core);
  const halo=new THREE.Mesh(new THREE.SphereGeometry(.95,12,8),new THREE.MeshBasicMaterial({color:0xffd17a,transparent:true,opacity:.25,wireframe:true}));group.add(halo);
@@ -225,7 +232,7 @@ document.getElementById('weapon').addEventListener('change',e=>setWeapon(e.targe
 document.getElementById('environment').addEventListener('change',e=>setEnvironment(e.target.selectedIndex));
 document.getElementById('mode').addEventListener('change',e=>{freeMode=e.target.selectedIndex===1;wave=1;targets.forEach(removeTarget);spawnClock=.3;showToast(freeMode?'FREE SIMULATION':'MISSION MODE');});
 document.getElementById('track').addEventListener('click',e=>{tracking=!tracking;e.currentTarget.classList.toggle('active',tracking);e.currentTarget.textContent=tracking?'TRACKING':'AUTO TRACK';});
-document.getElementById('fire').addEventListener('click',e=>{firing=!firing;e.currentTarget.classList.toggle('active',firing);e.currentTarget.textContent=firing?'FIRE ON':'FIRE OFF';});
+document.getElementById('fire').addEventListener('click',e=>{firing=!firing;e.currentTarget.classList.toggle('active',firing);e.currentTarget.textContent=firing?'FIRE ON':'FIRE OFF';if(firing){gunAudio.currentTime=0;gunAudio.play().catch(()=>{});}else{gunAudio.pause();gunAudio.currentTime=0;}});
 document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'RESUME':'PAUSE';showToast(paused?'SIMULATION PAUSED':'SIMULATION RESUMED');});
 document.getElementById('camera').addEventListener('click',e=>{cameraFar=!cameraFar;e.currentTarget.classList.toggle('active',cameraFar);showToast(cameraFar?'WIDE CAMERA':'GUN CAMERA');});
 
@@ -239,6 +246,7 @@ function animate(now){
  requestAnimationFrame(animate);
  const dt=Math.min((now-last)/1000,.05);last=now;
  if(!paused){
+   if(firing&&gunAudio.paused)gunAudio.play().catch(()=>{});if(!firing&&!gunAudio.paused)gunAudio.pause();
    if(tracking){const t=chooseTarget();if(t){const a=aimAngles(t);weaponYaw.rotation.y=THREE.MathUtils.damp(weaponYaw.rotation.y,a.yaw,2.5,dt);weaponPitch.rotation.x=THREE.MathUtils.damp(weaponPitch.rotation.x,a.pitch,2.5,dt);}}
    if(firing){fireClock-=dt;if(fireClock<=0){fireClock=weaponIndex===2?.065:weaponIndex<3?.085:weaponIndex===3?.35:.55;fireOnce();}}
    barrelCluster.rotation.z+=dt*(firing?weaponIndex===2?34:22:0);
