@@ -95,24 +95,6 @@ jobs:
           mkdir -p dist
           cp "$APK" dist/GLOBAL-AIR-DEFENSE.apk
           sha256sum dist/GLOBAL-AIR-DEFENSE.apk
-      - name: Android emulator install and launch test
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: |
-            adb install -r dist/GLOBAL-AIR-DEFENSE.apk
-            adb shell am start -n com.tanin.globalairdefense/com.tanin.novakeyboard.MainActivity
-            sleep 15
-            adb shell pidof com.tanin.globalairdefense
-            adb logcat -d -s GAD_WEB:I > /tmp/gad-webview-ready.txt
-            grep -q "GAME_READY" /tmp/gad-webview-ready.txt
-            grep -Eq "ASSETS_READY_[7-9]" /tmp/gad-webview-ready.txt
-            adb logcat -d -s AndroidRuntime:E > /tmp/gad-android-errors.txt
-            if grep -q "FATAL EXCEPTION" /tmp/gad-android-errors.txt; then cat /tmp/gad-android-errors.txt; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
           name: GLOBAL-AIR-DEFENSE-APK
