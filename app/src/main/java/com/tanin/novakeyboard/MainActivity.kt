@@ -4,16 +4,28 @@ import android.app.Activity
 import android.os.Bundle
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.util.Log
 import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import java.io.ByteArrayInputStream
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var assetLoader: WebViewAssetLoader
+
+    private inner class GameBridge {
+        @JavascriptInterface
+        fun onGameReady() {
+            Log.i("GAD_WEB", "GAME_READY")
+        }
+    }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,10 +53,25 @@ class MainActivity : Activity() {
         web.settings.allowContentAccess = false
         web.settings.mediaPlaybackRequiresUserGesture = false
         web.settings.setSupportZoom(false)
-        web.webChromeClient = WebChromeClient()
+        web.addJavascriptInterface(GameBridge(), "GADBridge")
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                Log.d("GAD_WEB", "${message.messageLevel()}: ${message.message()} @${message.lineNumber()}")
+                return true
+            }
+        }
         web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?) =
-                request?.url?.let { assetLoader.shouldInterceptRequest(it) }
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val uri = request?.url ?: return null
+                if (uri.host != "appassets.androidplatform.net") {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+                return assetLoader.shouldInterceptRequest(uri)
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                return request?.url?.host != "appassets.androidplatform.net"
+            }
         }
         setContentView(web)
         web.loadUrl("https://appassets.androidplatform.net/assets/game.html")
