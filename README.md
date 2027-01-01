@@ -11,11 +11,11 @@ Landscape Android air-defence simulation project, isolated on the `global-air-de
 - Siren operates as a naval decoy countermeasure against incoming missile targets in the open-sea environment; it is not represented as a gun.
 - Recorded CIWS firing, explosion, F-14 flyby, rocket launch, turret motor, radar alert and ambient wind audio packaged for offline playback under their source licences.
 - Local upgrade shop with credits, ammunition, fire-control and rapid-feed upgrades; progress persists locally.
-- Base integrity, mission restart, pause, wide camera and performance/high graphics selection.
+- Base integrity, mission restart, pause, first-person gun-sight and third-person camera modes, and performance/high graphics selection.
 - Landscape Android APK; no runtime network connection required for game assets.
 
 ## Release quality status
 This is a substantial playable prototype, but **not yet the requested final game**. Weapon systems are represented by procedural game models rather than detailed, accurate manufacturer replicas. Gameplay balance, actual device compatibility/performance, visual polish and audio mix need on-device QA. Do not label a build as final until those checks pass.
 
 ## Build
-GitHub Actions downloads the 3D runtime, CC0 aircraft assets and recorded CC0 audio, validates game JavaScript, builds the APK, verifies its package/signature and publishes a direct APK release. See `ASSET-LICENSES.md`.
+GitHub Actions downloads the 3D runtime, CC0 aircraft assets and recorded audio under the licences listed above; validates JavaScript, WebGL2, all GLB/audio assets and gameplay controls in Chromium; installs and launches the APK in an Android emulator; then verifies and publishes a direct APK release. A cached debug signing key is retained for compatible future APK updates. See `ASSET-LICENSES.md`.
