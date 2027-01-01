@@ -29,11 +29,20 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const pageErrors = [];
+const consoleErrors = [];
+const requestFailures = [];
 page.on('pageerror', error => pageErrors.push(error.message));
+page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+page.on('requestfailed', request => requestFailures.push(request.url() + ' :: ' + request.failure()?.errorText));
 
 try {
-  await page.goto('http://127.0.0.1:8765/app/src/main/assets/game.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__GAD_READY === true, undefined, { timeout: 30000 });
+  const response = await page.goto('http://127.0.0.1:8765/app/src/main/assets/game.html', { waitUntil: 'domcontentloaded' });
+  if (!response?.ok()) throw new Error('Game HTML failed to load: ' + response?.status());
+  try {
+    await page.waitForFunction(() => window.__GAD_READY === true, undefined, { timeout: 30000 });
+  } catch (error) {
+    throw new Error('Game module did not initialize. pageErrors=' + JSON.stringify(pageErrors) + ' consoleErrors=' + JSON.stringify(consoleErrors) + ' requestFailures=' + JSON.stringify(requestFailures));
+  }
   await page.waitForFunction(() => (window.__GAD_MODELS || []).length >= 7, undefined, { timeout: 45000 });
   const stats = await page.evaluate(() => window.__GAD_STATS());
   if (!stats.webgl2) throw new Error('WebGL 2 context was not created');
@@ -63,7 +72,7 @@ try {
   await page.locator('#fire').click();
   await page.locator('#restart').click();
 
-  if (pageErrors.length) throw new Error('Browser runtime errors: ' + pageErrors.join(' | '));
+  if (pageErrors.length || consoleErrors.length) throw new Error('Browser runtime errors: ' + JSON.stringify({pageErrors,consoleErrors,requestFailures}));
   console.log(JSON.stringify({ result: 'PASS', stats, audio }, null, 2));
 } finally {
   await browser.close();
