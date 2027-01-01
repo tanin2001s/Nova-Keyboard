@@ -39,7 +39,17 @@ let weaponYaw=new THREE.Group();weaponRoot.add(weaponYaw);
 let weaponPitch=new THREE.Group();weaponYaw.add(weaponPitch);
 let barrelCluster=new THREE.Group();weaponPitch.add(barrelCluster);
 let weaponIndex=0,environmentIndex=0,freeMode=false,paused=false,tracking=false,firing=false,cameraFar=false;
-let ammo=450,kills=0,shots=0,wave=1,spawnClock=1.8,fireClock=0,spin=0,toastClock=0;
+const SAVE_KEY='globalAirDefense.v1';
+let saved={};try{saved=JSON.parse(localStorage.getItem(SAVE_KEY)||'{}');}catch(e){saved={};}
+let credits=Number(saved.credits||0),ammoUpgrade=Number(saved.ammoUpgrade||0),aimUpgrade=Number(saved.aimUpgrade||0),rateUpgrade=Number(saved.rateUpgrade||0);
+let baseIntegrity=100,ammo=450,kills=0,shots=0,wave=1,spawnClock=1.8,fireClock=0,spin=0,toastClock=0;
+function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify({credits,ammoUpgrade,aimUpgrade,rateUpgrade}));}catch(e){}}
+function refreshShop(){
+ document.getElementById('shopCredits').textContent='CREDITS '+credits+'  •  AMMO LV '+ammoUpgrade+'  •  AIM LV '+aimUpgrade+'  •  RATE LV '+rateUpgrade;
+ document.getElementById('buyAmmo').textContent='BUY · '+(180+ammoUpgrade*120);
+ document.getElementById('buyAim').textContent='BUY · '+(240+aimUpgrade*160);
+ document.getElementById('buyRate').textContent='BUY · '+(300+rateUpgrade*200);
+}
 const targets=[],tracers=[],explosions=[];
 const templates={};
 const loader=new GLTFLoader();
@@ -205,22 +215,22 @@ function fireOnce(){
  const target=chooseTarget();addTracer(target);
  if(target){
    const a=aimAngles(target);const err=Math.hypot(a.yaw-weaponYaw.rotation.y,a.pitch-weaponPitch.rotation.x);
-   const tolerance=weaponIndex===4?.11:weaponIndex===3?.08:.055;
+   const tolerance=(weaponIndex===4?.11:weaponIndex===3?.08:.055)*(1+aimUpgrade*.16);
    if(err<tolerance&&Math.abs(target.z)<58){
      target.hp--;
-     if(target.hp<=0){const p=target.obj.position.clone();removeTarget(target);explode(p);kills++;showToast('TARGET DESTROYED');}
+     if(target.hp<=0){const p=target.obj.position.clone();removeTarget(target);explode(p);kills++;credits+=60;persist();refreshShop();showToast('TARGET DESTROYED  +60 CREDITS');}
    }
  }
  updateHud();
 }
 function updateHud(){
  const count=targets.filter(t=>t.alive).length;
- document.getElementById('readout').innerHTML='WAVE '+wave+'<br>TRACKS '+count+' &nbsp; KILLS '+kills+'<br>AMMO '+ammo+' &nbsp; HITS '+shots;
+ document.getElementById('readout').innerHTML='WAVE '+wave+'<br>TRACKS '+count+' &nbsp; KILLS '+kills+'<br>AMMO '+ammo+' &nbsp; BASE '+baseIntegrity+'%';
  const b=document.getElementById('blip');b.style.left=(36+Math.random()*28)+'%';b.style.top=(28+Math.random()*35)+'%';
 }
 
 const weaponNames=['C-RAM CENTURION','PHALANX CIWS','TYPE 1130','PANTSIR-S1','IRON DOME'];
-function setWeapon(i){weaponIndex=i;ammo=[450,450,500,150,24][i];buildWeapon();updateHud();showToast(weaponNames[i]+' READY');}
+function setWeapon(i){weaponIndex=i;ammo=Math.round([450,450,500,150,24][i]*(1+ammoUpgrade*.12));buildWeapon();updateHud();showToast(weaponNames[i]+' READY');}
 function setEnvironment(i){
  environmentIndex=i;
  const sky=[0x8297a0,0x101b2a,0x7896a4,0x9aa9ae,0xd6b78c][i];
@@ -230,11 +240,24 @@ function setEnvironment(i){
 
 document.getElementById('weapon').addEventListener('change',e=>setWeapon(e.target.selectedIndex));
 document.getElementById('environment').addEventListener('change',e=>setEnvironment(e.target.selectedIndex));
-document.getElementById('mode').addEventListener('change',e=>{freeMode=e.target.selectedIndex===1;wave=1;targets.forEach(removeTarget);spawnClock=.3;showToast(freeMode?'FREE SIMULATION':'MISSION MODE');});
+document.getElementById('mode').addEventListener('change',e=>{freeMode=e.target.selectedIndex===1;wave=1;baseIntegrity=100;targets.forEach(removeTarget);spawnClock=.3;showToast(freeMode?'FREE SIMULATION':'MISSION MODE');});
 document.getElementById('track').addEventListener('click',e=>{tracking=!tracking;e.currentTarget.classList.toggle('active',tracking);e.currentTarget.textContent=tracking?'TRACKING':'AUTO TRACK';});
 document.getElementById('fire').addEventListener('click',e=>{firing=!firing;e.currentTarget.classList.toggle('active',firing);e.currentTarget.textContent=firing?'FIRE ON':'FIRE OFF';if(firing){gunAudio.currentTime=0;gunAudio.play().catch(()=>{});}else{gunAudio.pause();gunAudio.currentTime=0;}});
-document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'RESUME':'PAUSE';showToast(paused?'SIMULATION PAUSED':'SIMULATION RESUMED');});
+document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'RESUME':'PAUSE';if(paused)gunAudio.pause();else if(firing)gunAudio.play().catch(()=>{});showToast(paused?'SIMULATION PAUSED':'SIMULATION RESUMED');});
 document.getElementById('camera').addEventListener('click',e=>{cameraFar=!cameraFar;e.currentTarget.classList.toggle('active',cameraFar);showToast(cameraFar?'WIDE CAMERA':'GUN CAMERA');});
+document.getElementById('shop').addEventListener('click',()=>{refreshShop();document.getElementById('shopPanel').style.display='block';paused=true;document.getElementById('pause').textContent='RESUME';});
+document.getElementById('closeShop').addEventListener('click',()=>{document.getElementById('shopPanel').style.display='none';paused=false;document.getElementById('pause').textContent='PAUSE';});
+function buyUpgrade(key,cost,label){
+ if(credits<cost){showToast('NOT ENOUGH CREDITS');return;}
+ credits-=cost;if(key==='ammo')ammoUpgrade++;if(key==='aim')aimUpgrade++;if(key==='rate')rateUpgrade++;
+ persist();refreshShop();showToast(label+' UPGRADED');
+}
+document.getElementById('buyAmmo').addEventListener('click',()=>buyUpgrade('ammo',180+ammoUpgrade*120,'AMMO RESERVE'));
+document.getElementById('buyAim').addEventListener('click',()=>buyUpgrade('aim',240+aimUpgrade*160,'FIRE CONTROL'));
+document.getElementById('buyRate').addEventListener('click',()=>buyUpgrade('rate',300+rateUpgrade*200,'RAPID FEED'));
+document.getElementById('quality').addEventListener('change',e=>{
+ const high=e.target.selectedIndex===1;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,high?1.5:1));renderer.shadowMap.enabled=high;sun.shadow.mapSize.set(high?1024:512,high?1024:512);showToast(high?'HIGH GRAPHICS':'PERFORMANCE GRAPHICS');
+});
 
 let dragging=false,lastX=0,lastY=0;
 canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);});
@@ -248,7 +271,7 @@ function animate(now){
  if(!paused){
    if(firing&&gunAudio.paused)gunAudio.play().catch(()=>{});if(!firing&&!gunAudio.paused)gunAudio.pause();
    if(tracking){const t=chooseTarget();if(t){const a=aimAngles(t);weaponYaw.rotation.y=THREE.MathUtils.damp(weaponYaw.rotation.y,a.yaw,2.5,dt);weaponPitch.rotation.x=THREE.MathUtils.damp(weaponPitch.rotation.x,a.pitch,2.5,dt);}}
-   if(firing){fireClock-=dt;if(fireClock<=0){fireClock=weaponIndex===2?.065:weaponIndex<3?.085:weaponIndex===3?.35:.55;fireOnce();}}
+   if(firing){fireClock-=dt;if(fireClock<=0){fireClock=(weaponIndex===2?.065:weaponIndex<3?.085:weaponIndex===3?.35:.55)*Math.pow(.91,rateUpgrade);fireOnce();}}
    barrelCluster.rotation.z+=dt*(firing?weaponIndex===2?34:22:0);
    spawnClock-=dt;
    if(spawnClock<=0&&targets.filter(t=>t.alive).length<(freeMode?6:4)){
@@ -260,7 +283,7 @@ function animate(now){
      t.phase+=dt;t.x-=t.side*t.speed*dt;t.z+=dt*(t.kind==='drone'?1.6:.55);t.y+=Math.sin(t.phase*1.6)*dt*.42;
      t.obj.position.set(t.x,t.y,t.z);
      t.obj.rotation.z=Math.sin(t.phase)*.035;
-     if(t.z>7||Math.abs(t.x)>37){removeTarget(t);}
+     if(t.z>7){baseIntegrity=Math.max(0,baseIntegrity-(t.kind==='bomber'?22:12));removeTarget(t);showToast('BASE HIT  •  INTEGRITY '+baseIntegrity+'%');if(baseIntegrity<=0){paused=true;firing=false;gunAudio.pause();document.getElementById('pause').textContent='RESUME';showToast('BASE COMPROMISED  •  RESTART MISSION');}}else if(Math.abs(t.x)>37){removeTarget(t);}
    });
    if(!freeMode&&targets.every(t=>!t.alive)&&spawnClock<0){wave++;spawnClock=2.6;showToast('WAVE '+wave+' INCOMING');}
    tracers.forEach((x,i)=>{x.life-=dt;x.line.material.opacity=Math.max(0,x.life/.12);if(x.life<=0){scene.remove(x.line);x.line.geometry.dispose();x.line.material.dispose();tracers.splice(i,1);}});
@@ -272,6 +295,6 @@ function animate(now){
  if(Math.floor(now/250)!==Math.floor((now-dt*1000)/250))updateHud();
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));});
-updateHud();
+refreshShop();updateHud();
 document.getElementById('loading').style.display='none';
 requestAnimationFrame(animate);
