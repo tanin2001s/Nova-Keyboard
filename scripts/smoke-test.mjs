@@ -1,6 +1,6 @@
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, statSync, mkdirSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 
 const root = process.cwd();
@@ -45,6 +45,8 @@ try {
   }
   await page.waitForFunction(() => (window.__GAD_MODELS || []).length >= 7, undefined, { timeout: 45000 });
   const stats = await page.evaluate(() => window.__GAD_STATS());
+  mkdirSync('dist', { recursive: true });
+  await page.screenshot({ path: 'dist/GLOBAL-AIR-DEFENSE-preview.png' });
   if (!stats.webgl2) throw new Error('WebGL 2 context was not created');
   const expected = ['fighter','drone','heli','bomber','carrier','barracks','armyBase'];
   const missing = expected.filter(name => !stats.loadedModels.includes(name));
