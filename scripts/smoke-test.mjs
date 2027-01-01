@@ -43,12 +43,12 @@ try {
   } catch (error) {
     throw new Error('Game module did not initialize. pageErrors=' + JSON.stringify(pageErrors) + ' consoleErrors=' + JSON.stringify(consoleErrors) + ' requestFailures=' + JSON.stringify(requestFailures));
   }
-  await page.waitForFunction(() => (window.__GAD_MODELS || []).length >= 7, undefined, { timeout: 45000 });
+  await page.waitForFunction(() => (window.__GAD_MODELS || []).length >= 9, undefined, { timeout: 45000 });
   const stats = await page.evaluate(() => window.__GAD_STATS());
   mkdirSync('dist', { recursive: true });
   await page.screenshot({ path: 'dist/GLOBAL-AIR-DEFENSE-preview.png' });
   if (!stats.webgl2) throw new Error('WebGL 2 context was not created');
-  const expected = ['fighter','drone','heli','bomber','carrier','barracks','armyBase'];
+  const expected = ['fighter','drone','heli','bomber','carrier','barracks','armyBase','utility4x4','apc'];
   const missing = expected.filter(name => !stats.loadedModels.includes(name));
   if (missing.length) throw new Error('Missing GLB models: ' + missing.join(', '));
 
