@@ -86,7 +86,18 @@ function buildWeapon(){
  const sensor=sphere(weaponPitch,.27,mats.glass,0,.53,.30);sensor.scale.set(1.3,.72,.8);
  cylinder(weaponPitch,.19,.24,.24,mats.dark,0,.79,.28);
  // barrel assembly differs by system
- if(weaponIndex===3 || weaponIndex===4){
+ if(weaponIndex===3){
+   // Outfit DLH / Siren-style naval offboard decoy canister rack
+   box(weaponPitch,1.65,.28,1.15,mats.dark,0,-.03,-.35);
+   for(let row=0;row<2;row++)for(let col=0;col<4;col++){
+     const x=(col-1.5)*.34,y=.18+row*.24;
+     cylinder(weaponPitch,.105,.105,1.05,mats.steel,x,y,-.78,Math.PI/2);
+     cylinder(weaponPitch,.12,.12,.10,mats.yellow,x,y,-1.32,Math.PI/2);
+   }
+   const antenna=box(weaponPitch,.08,.85,.08,mats.edge,0,.68,.25);
+   sphere(weaponPitch,.16,mats.glass,0,1.12,.25);
+ }else if(weaponIndex===4){
+   // Iron Dome launcher pods
    const podGroup=new THREE.Group();weaponPitch.add(podGroup);
    for(let side=-1;side<=1;side+=2){
      box(podGroup,.58,.78,1.1,mats.dark,side*.83,.03,-.1);
@@ -94,9 +105,6 @@ function buildWeapon(){
      for(let row=0;row<2;row++)for(let col=0;col<2;col++){
        cylinder(podGroup,.09,.09,.12,mats.rubber,side*.83+(col-.5)*.20,.16+(row-.5)*.22,-.68,Math.PI/2);
      }
-   }
-   if(weaponIndex===3){
-     const radar=sphere(weaponPitch,.4,mats.dark,0,.76,.48);radar.scale.set(1.1,.5,1);
    }
  }else{
    const count=weaponIndex===2?11:6;
@@ -171,7 +179,11 @@ buildEnvironment(0);
 
 function targetFallback(kind){
  const g=new THREE.Group();const body=mat(0x78838a,.58,.35),dark=mat(0x323c42,.48,.5);
- if(kind==='heli'){
+ if(kind==='missile'){
+   cylinder(g,.12,.08,2.0,body,0,0,0,Math.PI/2);
+   const nose=new THREE.Mesh(new THREE.ConeGeometry(.12,.48,12),dark);nose.rotation.x=-Math.PI/2;nose.position.z=-1.12;g.add(nose);
+   for(let s of [-1,1])box(g,.42,.05,.22,dark,s*.18,0,.62);
+ }else if(kind==='heli'){
    box(g,.5,.45,2.3,body);box(g,3.4,.09,.28,body,0,.08,0);box(g,.1,.12,3.8,dark,0,.12,0);cylinder(g,.04,.04,3.6,dark,0,.35,0);
  }else{
    box(g,.38,.34,2.9,body);box(g,3.4,.10,.72,body,0,0,-.05);box(g,.85,.12,.48,dark,0,.17,.9);box(g,.12,.6,.45,body,0,.35,1.05);
@@ -183,13 +195,13 @@ function addTarget(kind){
  const source=templates[kind];
  let obj=source?source.clone(true):targetFallback(kind);
  obj.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
- obj.scale.setScalar(kind==='drone'?2.6:kind==='heli'?3.0:kind==='bomber'?4.2:3.5);
+ obj.scale.setScalar(kind==='missile'?.78:kind==='drone'?2.6:kind==='heli'?3.0:kind==='bomber'?4.2:3.5);
  obj.rotation.y=Math.PI;
  const side=Math.random()<.5?-1:1;
  const x=side*(21+Math.random()*5),z=-20-Math.random()*26,y=7+Math.random()*7;
  obj.position.set(x,y,z);
  scene.add(obj);
- targets.push({obj,kind,x,y,z,side,hp:kind==='drone'?1:kind==='bomber'?5:3,alive:true,speed:kind==='drone'?4.6:kind==='heli'?2.4:3.4,phase:Math.random()*6});
+ targets.push({obj,kind,x,y,z,side,hp:kind==='missile'?1:kind==='drone'?1:kind==='bomber'?5:3,alive:true,speed:kind==='missile'?8.5:kind==='drone'?4.6:kind==='heli'?2.4:3.4,phase:Math.random()*6});
 }
 function removeTarget(t){scene.remove(t.obj);t.alive=false;}
 function chooseTarget(){const alive=targets.filter(t=>t.alive);if(!alive.length)return null;return alive.reduce((best,t)=>aimError(t)<aimError(best)?t:best,alive[0]);}
@@ -210,12 +222,18 @@ function explode(pos){
  explosions.push({group,life:.7,max:.7});
 }
 function fireOnce(){
+ if(weaponIndex===3){
+   if(environmentIndex!==2){showToast('SIREN IS A NAVAL DECOY  •  SELECT OPEN SEA');return;}
+   const incoming=targets.find(t=>t.alive&&t.kind==='missile');
+   if(!incoming){showToast('SIREN  •  NO INCOMING MISSILE TRACK');return;}
+   ammo--;shots++;const p=incoming.obj.position.clone();removeTarget(incoming);explode(p);kills++;credits+=60;persist();refreshShop();showToast('SIREN DECOY  •  MISSILE DIVERTED');updateHud();return;
+ }
  if(ammo<=0){showToast('AMMUNITION DEPLETED');firing=false;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent='FIRE OFF';return;}
  ammo--;shots++;
  const target=chooseTarget();addTracer(target);
  if(target){
    const a=aimAngles(target);const err=Math.hypot(a.yaw-weaponYaw.rotation.y,a.pitch-weaponPitch.rotation.x);
-   const tolerance=(weaponIndex===4?.11:weaponIndex===3?.08:.055)*(1+aimUpgrade*.16);
+   const tolerance=(weaponIndex===4?.11:.055)*(1+aimUpgrade*.16);
    if(err<tolerance&&Math.abs(target.z)<58){
      target.hp--;
      if(target.hp<=0){const p=target.obj.position.clone();removeTarget(target);explode(p);kills++;credits+=60;persist();refreshShop();showToast('TARGET DESTROYED  +60 CREDITS');}
@@ -229,8 +247,8 @@ function updateHud(){
  const b=document.getElementById('blip');b.style.left=(36+Math.random()*28)+'%';b.style.top=(28+Math.random()*35)+'%';
 }
 
-const weaponNames=['C-RAM CENTURION','PHALANX CIWS','TYPE 1130','PANTSIR-S1','IRON DOME'];
-function setWeapon(i){weaponIndex=i;ammo=Math.round([450,450,500,150,24][i]*(1+ammoUpgrade*.12));buildWeapon();updateHud();showToast(weaponNames[i]+' READY');}
+const weaponNames=['C-RAM CENTURION','PHALANX CIWS','TYPE 1130','SIREN / NAVAL DECOY','IRON DOME'];
+function setWeapon(i){weaponIndex=i;ammo=Math.round([450,450,500,30,24][i]*(1+ammoUpgrade*.12));buildWeapon();document.getElementById('fire').textContent=i===3?'DEPLOY DECOY':'FIRE OFF';document.getElementById('fire').classList.remove('active');firing=false;gunAudio.pause();updateHud();showToast(weaponNames[i]+' READY');}
 function setEnvironment(i){
  environmentIndex=i;
  const sky=[0x8297a0,0x101b2a,0x7896a4,0x9aa9ae,0xd6b78c][i];
@@ -275,10 +293,10 @@ function animate(now){
    if(firing&&gunAudio.paused)gunAudio.play().catch(()=>{});if(!firing&&!gunAudio.paused)gunAudio.pause();
    if(tracking){const t=chooseTarget();if(t){const a=aimAngles(t);weaponYaw.rotation.y=THREE.MathUtils.damp(weaponYaw.rotation.y,a.yaw,2.5,dt);weaponPitch.rotation.x=THREE.MathUtils.damp(weaponPitch.rotation.x,a.pitch,2.5,dt);}}
    if(firing){fireClock-=dt;if(fireClock<=0){fireClock=(weaponIndex===2?.065:weaponIndex<3?.085:weaponIndex===3?.35:.55)*Math.pow(.91,rateUpgrade);fireOnce();}}
-   barrelCluster.rotation.z+=dt*(firing?weaponIndex===2?34:22:0);
+   if(weaponIndex<3)barrelCluster.rotation.z+=dt*(firing?weaponIndex===2?34:22:0);
    spawnClock-=dt;
    if(spawnClock<=0&&targets.filter(t=>t.alive).length<(freeMode?6:4)){
-     const typePool=weaponIndex===4?['drone','bomber','fighter']:['fighter','heli','drone','bomber'];
+     const typePool=environmentIndex===2&&Math.random()<.38?['missile']:['fighter','heli','drone','bomber'];
      addTarget(typePool[Math.floor(Math.random()*typePool.length)]);spawnClock=freeMode?2.2:3.4;
    }
    targets.forEach(t=>{
@@ -286,7 +304,7 @@ function animate(now){
      t.phase+=dt;t.x-=t.side*t.speed*dt;t.z+=dt*(t.kind==='drone'?1.6:.55);t.y+=Math.sin(t.phase*1.6)*dt*.42;
      t.obj.position.set(t.x,t.y,t.z);
      t.obj.rotation.z=Math.sin(t.phase)*.035;
-     if(t.z>7){baseIntegrity=Math.max(0,baseIntegrity-(t.kind==='bomber'?22:12));removeTarget(t);showToast('BASE HIT  •  INTEGRITY '+baseIntegrity+'%');if(baseIntegrity<=0){paused=true;firing=false;gunAudio.pause();document.getElementById('pause').textContent='RESUME';showToast('BASE COMPROMISED  •  RESTART MISSION');}}else if(Math.abs(t.x)>37){removeTarget(t);}
+     if(t.z>7){baseIntegrity=Math.max(0,baseIntegrity-(t.kind==='bomber'?22:t.kind==='missile'?28:12));removeTarget(t);showToast('BASE HIT  •  INTEGRITY '+baseIntegrity+'%');if(baseIntegrity<=0){paused=true;firing=false;gunAudio.pause();document.getElementById('pause').textContent='RESUME';showToast('BASE COMPROMISED  •  RESTART MISSION');}}else if(Math.abs(t.x)>37){removeTarget(t);}
    });
    if(!freeMode&&targets.every(t=>!t.alive)&&spawnClock<0){wave++;spawnClock=2.6;showToast('WAVE '+wave+' INCOMING');}
    tracers.forEach((x,i)=>{x.life-=dt;x.line.material.opacity=Math.max(0,x.life/.12);if(x.life<=0){scene.remove(x.line);x.line.geometry.dispose();x.line.material.dispose();tracers.splice(i,1);}});
