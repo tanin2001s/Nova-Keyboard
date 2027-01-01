@@ -202,6 +202,12 @@ function buildEnvironment(index){
      const crate=box(world,.65,.65,.65,mat(0x554a36),-12+(i%6)*4,.32,-10-Math.floor(i/6)*4);
    }
  }
+ if(index!==2&&templates.utility4x4&&(index===0||index===1||index===4)){
+   const truck=templates.utility4x4.clone(true);truck.scale.setScalar(7.2);truck.position.set(index===4?-12:12,0,-24);truck.rotation.y=index===4?-.35:Math.PI-.35;truck.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(truck);
+ }
+ if((index===0||index===3)&&templates.apc){
+   const vehicle=templates.apc.clone(true);vehicle.scale.setScalar(7.5);vehicle.position.set(-13,0,-32);vehicle.rotation.y=.55;vehicle.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(vehicle);
+ }
  // far ridge / horizon structures
  const horizon=new THREE.Mesh(new THREE.BoxGeometry(160,1,1),mat(0x293438));horizon.position.set(0,0,-70);world.add(horizon);
 }
