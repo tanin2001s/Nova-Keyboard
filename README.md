@@ -5,7 +5,7 @@ Landscape Android air-defence simulation project, isolated on the `global-air-de
 ## Current game implementation
 - Offline Three.js WebGL renderer hosted in Android WebView through WebViewAssetLoader.
 - Close turret camera, detailed procedural gun/mount, weapon profiles for C-RAM Centurion, Phalanx CIWS, Type 1130, Siren naval decoy (Outfit DLH-style soft-kill countermeasure) and Iron Dome.
-- Build-time bundled GLTF aircraft models (fighter, drone, helicopter, bomber), plus realistic carrier, barracks and army-base scene models, with built-in fallback meshes.
+- Build-time bundled GLTF aircraft models (fighter, drone, helicopter, bomber), plus realistic carrier, barracks, army-base, utility truck and APC scene models, with built-in fallback meshes.
 - Five environments: battlefield, night base, open sea, mountain and desert.
 - Mission waves and free simulation, moving hostile targets, manual traverse/elevation, auto tracking, firing, ammunition, hits/kills, tracers and explosion effects.
 - Siren operates as a naval decoy countermeasure against incoming missile targets in the open-sea environment; it is not represented as a gun.
