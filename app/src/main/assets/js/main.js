@@ -301,7 +301,7 @@ function animate(now){
    }
    targets.forEach(t=>{
      if(!t.alive)return;
-     t.phase+=dt;t.x-=t.side*t.speed*dt;t.z+=dt*(t.kind==='drone'?1.6:.55);t.y+=Math.sin(t.phase*1.6)*dt*.42;
+     t.phase+=dt;t.x-=t.side*t.speed*dt;t.z+=dt*(t.kind==='missile'?5.5:t.kind==='drone'?1.6:.55);t.y+=Math.sin(t.phase*1.6)*dt*.42;
      t.obj.position.set(t.x,t.y,t.z);
      t.obj.rotation.z=Math.sin(t.phase)*.035;
      if(t.z>7){baseIntegrity=Math.max(0,baseIntegrity-(t.kind==='bomber'?22:t.kind==='missile'?28:12));removeTarget(t);showToast('BASE HIT  •  INTEGRITY '+baseIntegrity+'%');if(baseIntegrity<=0){paused=true;firing=false;gunAudio.pause();document.getElementById('pause').textContent='RESUME';showToast('BASE COMPROMISED  •  RESTART MISSION');}}else if(Math.abs(t.x)>37){removeTarget(t);}
