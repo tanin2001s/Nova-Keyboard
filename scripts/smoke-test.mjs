@@ -42,7 +42,7 @@ try {
   if (missing.length) throw new Error('Missing GLB models: ' + missing.join(', '));
 
   const audio = await page.evaluate(async () => {
-    const names = ['minigun.mp3','explosion.mp3','jet-flyby.mp3','rocket-launch.mp3'];
+    const names = ['minigun.mp3','explosion.mp3','jet-flyby.mp3','rocket-launch.mp3','motor.mp3','radar.mp3','ambient.mp3'];
     return await Promise.all(names.map(async name => {
       const response = await fetch('./audio/' + name, { method: 'HEAD' });
       return { name, ok: response.ok, size: Number(response.headers.get('content-length') || 0) };
