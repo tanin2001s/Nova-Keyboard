@@ -37,20 +37,22 @@ jobs:
           fetch_model aircraft-carrier https://mint.gg/free-3d-models/download/aircraft-carrier.glb
           fetch_model military-barracks-building https://mint.gg/free-3d-models/download/military-barracks-building.glb
           fetch_model army-base https://mint.gg/free-3d-models/download/army-base.glb
+          python -m pip install --upgrade yt-dlp
           download_audio() {
-            local out="$1" url="$2" seek="$3" duration="$4" tmp="/tmp/$1-source.mp4"
-            if curl -fL --retry 3 -A "Mozilla/5.0" "$url" -o "$tmp" && ffmpeg -hide_banner -loglevel error -y -ss "$seek" -i "$tmp" -t "$duration" -vn -ac 2 -ar 44100 -b:a 128k "app/src/main/assets/audio/$out"; then
-              echo "Extracted recorded audio $out ($(stat -c%s "app/src/main/assets/audio/$out") bytes)"
-            else
-              echo "::warning::Could not extract recorded DVIDS audio $out"
-              rm -f "app/src/main/assets/audio/$out"
+            local out="$1" page="$2" section="$3" stem="${1%.mp3}"
+            if yt-dlp --no-warnings --no-playlist --extract-audio --audio-format mp3 --audio-quality 5 --download-sections "*$section" --force-keyframes-at-cuts -o "app/src/main/assets/audio/$stem.%(ext)s" "$page"; then
+              if [ -s "app/src/main/assets/audio/$out" ]; then
+                echo "Extracted recorded DVIDS audio $out ($(stat -c%s "app/src/main/assets/audio/$out") bytes)"
+                return 0
+              fi
             fi
-            rm -f "$tmp"
+            echo "::warning::Could not extract recorded DVIDS audio $out"
+            rm -f "app/src/main/assets/audio/$out"
           }
-          download_audio minigun.mp3 https://d34w7g4gy10iej.cloudfront.net/video/462336/DOD_103286688/DOD_103286688.mp4 3 7
-          download_audio explosion.mp3 https://d34w7g4gy10iej.cloudfront.net/video/582456/DOD_105284820/DOD_105284820.mp4 10 4
-          download_audio jet-flyby.mp3 https://d34w7g4gy10iej.cloudfront.net/video/752141/DOD_107809365/DOD_107809365.mp4 5 7
-          download_audio rocket-launch.mp3 https://d34w7g4gy10iej.cloudfront.net/video/857966/DOD_109226810/DOD_109226810.mp4 1 4
+          download_audio minigun.mp3 https://www.dvidshub.net/video/462336/phalanx-close-weapons-system-ciws 00:03-00:10
+          download_audio explosion.mp3 https://www.dvidshub.net/video/582456/mortars-live-fire-training 00:10-00:14
+          download_audio jet-flyby.mp3 https://www.dvidshub.net/video/752141/149th-fighter-wing-flyover-lubbock-texas 00:05-00:12
+          download_audio rocket-launch.mp3 https://www.dvidshub.net/video/857966/uss-shoup-launches-sm-2-missile-during-live-fire-with-purpose-exercise 00:01-00:05
           test -s app/src/main/assets/js/three.module.js
           test -s app/src/main/assets/js/GLTFLoader.js
       - name: Validate game JavaScript
