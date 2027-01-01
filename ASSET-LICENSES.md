@@ -16,14 +16,14 @@ The Android build workflow downloads these model files from Mint's free 3D model
 
 Mint states that its model library assets are dedicated to the public domain under CC0 1.0 Universal, including model textures, with no attribution requirement. The workflow validates each GLB binary header and the game uses built-in fallback meshes if an individual model download is unavailable.
 
-## Recorded sound effects (U.S. Government public-domain video audio)
-The build workflow downloads the public-domain DVIDS MP4 sources, extracts short audio clips with FFmpeg, and packages only the MP3 audio into the APK:
-- CIWS gunfire: "Phalanx Close-In Weapons System (CIWS)", video by PO1 Jesse Monford, Defense Media Activity – Navy Production, DVIDS video 462336: https://www.dvidshub.net/video/462336/phalanx-close-weapons-system-ciws
-- Explosion / impact ambience: "Mortars Live-Fire Training", video by SSG James Avery, 1st Brigade Combat Team, 10th Mountain Division, DVIDS video 582456: https://www.dvidshub.net/video/582456/mortars-live-fire-training
-- Jet flyby: "149th Fighter Wing Flyover in Lubbock, Texas", video by Texas Military Department, DVIDS video 752141: https://www.dvidshub.net/video/752141/149th-fighter-wing-flyover-lubbock-texas
-- Missile launch: "USS Shoup Launches SM-2 Missile During Live Fire With a Purpose Exercise", video by Neil Mabini, Naval Surface Warfare Center, Corona Division, DVIDS video 857966: https://www.dvidshub.net/video/857966/uss-shoup-launches-sm-2-missile-during-live-fire-with-purpose-exercise
+## Recorded sound effects
+The build workflow downloads these recordings from Wikimedia Commons, extracts short MP3 clips with FFmpeg and packages them for offline playback:
+- CIWS firing: "Phalanx Weapon System Conducts Pre-Action Calibration Firing Exercise at Al-Tanf Garrison", video by Staff Sgt. Fred Brown, U.S. Army, 26 February 2025. Public domain as U.S. Government work: https://commons.wikimedia.org/wiki/File:Phalanx_Weapon_System_Conducts_Pre-Action_Calibration_Firing_Exercise_at_Al-Tanf_Garrison_(954568).webm
+- Explosion: "Explosions-LS100152.ogg", recorded by Fg2 at Nikko Toshogu Spring Festival, 18 May 2009. Public domain: https://commons.wikimedia.org/wiki/File:Explosions-LS100152.ogg
+- Fighter flyby: "F-14A Tomcat supersonic flyby, 1986.ogv", U.S. Navy recording, circa 1986. Public domain: https://commons.wikimedia.org/wiki/File:F-14A_Tomcat_supersonic_flyby,_1986.ogv
+- Rocket launch: "Apollo 8 liftoff.ogg", NASA recording. Public domain U.S. Government work: https://commons.wikimedia.org/wiki/File:Apollo_8_liftoff.ogg
 
-Each source page marks the work PUBLIC DOMAIN. DVIDS requests compliance with its copyright restrictions and appropriate media attribution; credits are retained here. The app uses the extracted audio only, not the source videos.
+The app bundles only the extracted audio clips, not the source videos. Source pages and credits are retained here.
 
 ## Scope note
 The weapon/turret models are procedural game models, not manufacturer-grade replicas. Audio and visual balance still need device QA.
