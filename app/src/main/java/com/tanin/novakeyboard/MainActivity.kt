@@ -16,16 +16,16 @@ import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 
+class GameBridge {
+    @JavascriptInterface
+    fun onGameReady() {
+        Log.i("GAD_WEB", "GAME_READY")
+    }
+}
+
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var assetLoader: WebViewAssetLoader
-
-    private inner class GameBridge {
-        @JavascriptInterface
-        fun onGameReady() {
-            Log.i("GAD_WEB", "GAME_READY")
-        }
-    }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
