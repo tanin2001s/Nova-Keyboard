@@ -16,8 +16,8 @@ page.on('pageerror', error => pageErrors.push(error.message));
 
 try {
   await page.goto('http://127.0.0.1:8765/app/src/main/assets/game.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => window.__GAD_READY === true, { timeout: 30000 });
-  await page.waitForFunction(() => (window.__GAD_MODELS || []).length >= 7, { timeout: 45000 });
+  await page.waitForFunction(() => window.__GAD_READY === true, undefined, { timeout: 30000 });
+  await page.waitForFunction(() => (window.__GAD_MODELS || []).length >= 7, undefined, { timeout: 45000 });
   const stats = await page.evaluate(() => window.__GAD_STATS());
   if (!stats.webgl2) throw new Error('WebGL 2 context was not created');
   const expected = ['fighter','drone','heli','bomber','carrier','barracks','armyBase'];
