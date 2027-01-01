@@ -9,7 +9,7 @@ Landscape Android air-defence simulation project, isolated on the `global-air-de
 - Five environments: battlefield, night base, open sea, mountain and desert.
 - Mission waves and free simulation, moving hostile targets, manual traverse/elevation, auto tracking, firing, ammunition, hits/kills, tracers and explosion effects.
 - Siren operates as a naval decoy countermeasure against incoming missile targets in the open-sea environment; it is not represented as a gun.
-- Recorded CC0 minigun, explosion and aircraft flyby sounds packaged for offline playback.
+- Recorded CC0 minigun, explosion, aircraft flyby and rocket-launch sounds packaged for offline playback.
 - Local upgrade shop with credits, ammunition, fire-control and rapid-feed upgrades; progress persists locally.
 - Base integrity, mission restart, pause, wide camera and performance/high graphics selection.
 - Landscape Android APK; no runtime network connection required for game assets.
