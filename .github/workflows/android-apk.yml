@@ -14,6 +14,10 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: global-air-defense-debug-keystore-v1
       - name: Download offline 3D runtime, models and licensed audio
         shell: bash
         run: |
@@ -71,7 +75,7 @@ jobs:
           npx playwright install --with-deps chromium
           node scripts/smoke-test.mjs
       - name: Build Android APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle assembleDebug -PbuildNumber=${{ github.run_number }} --stacktrace
       - name: Verify APK
         run: |
           set -euo pipefail
