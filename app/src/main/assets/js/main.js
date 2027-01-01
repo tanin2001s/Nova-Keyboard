@@ -216,7 +216,7 @@ function addTarget(kind){
  targets.push({obj,kind,x,y,z,side,hp:kind==='missile'?1:kind==='drone'?1:kind==='bomber'?5:3,alive:true,speed:kind==='missile'?8.5:kind==='drone'?4.6:kind==='heli'?2.4:3.4,phase:Math.random()*6});
 }
 function removeTarget(t){scene.remove(t.obj);t.alive=false;}
-function chooseTarget(){const alive=targets.filter(t=>t.alive);if(!alive.length)return null;return alive.reduce((best,t)=>aimError(t)<aimError(best)?t:best,alive[0]);}
+function chooseTarget(){let alive=targets.filter(t=>t.alive);if(weaponIndex===4)alive=alive.filter(t=>t.kind==='missile'||t.kind==='drone');if(!alive.length)return null;return alive.reduce((best,t)=>aimError(t)<aimError(best)?t:best,alive[0]);}
 function aimAngles(t){const dx=t.x,dz=t.z-1.45,dy=t.y-1.1;return {yaw:Math.atan2(-dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz))};}
 function aimError(t){const a=aimAngles(t);return Math.abs(a.yaw-weaponYaw.rotation.y)+Math.abs(a.pitch-weaponPitch.rotation.x);}
 function addTracer(target){
@@ -253,7 +253,7 @@ function fireOnce(){
    const a=aimAngles(target);const err=Math.hypot(a.yaw-weaponYaw.rotation.y,a.pitch-weaponPitch.rotation.x);
    const tolerance=(weaponIndex===4?.11:.055)*(1+aimUpgrade*.16);
    if(err<tolerance&&Math.abs(target.z)<58){
-     target.hp--;
+     if(weaponIndex===4&&(target.kind==='missile'||target.kind==='drone'))target.hp=0;else target.hp--;
      if(target.hp<=0){const p=target.obj.position.clone();removeTarget(target);explode(p);kills++;credits+=60;persist();refreshShop();showToast('TARGET DESTROYED  +60 CREDITS');}
    }
  }
@@ -316,7 +316,7 @@ function animate(now){
    const aliveCount=targets.filter(t=>t.alive).length;
    const maySpawn=freeMode?aliveCount<6:(waveSpawnsLeft>0&&aliveCount<3);
    if(spawnClock<=0&&maySpawn){
-     const typePool=environmentIndex===2&&Math.random()<.38?['missile']:['fighter','heli','drone','bomber'];
+     const typePool=weaponIndex===4?(Math.random()<.7?['missile']:['drone']):(environmentIndex===2&&Math.random()<.38?['missile']:['fighter','heli','drone','bomber']);
      addTarget(typePool[Math.floor(Math.random()*typePool.length)]);
      if(!freeMode)waveSpawnsLeft--;
      spawnClock=freeMode?2.2:.9;
