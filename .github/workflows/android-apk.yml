@@ -44,6 +44,8 @@ jobs:
           fetch_model aircraft-carrier https://mint.gg/free-3d-models/download/aircraft-carrier.glb
           fetch_model military-barracks-building https://mint.gg/free-3d-models/download/military-barracks-building.glb
           fetch_model army-base https://mint.gg/free-3d-models/download/army-base.glb
+          fetch_model military-utility-4x4 https://mint.gg/free-3d-models/download/military-utility-4x4.glb
+          fetch_model armored-personnel-carrier https://mint.gg/free-3d-models/download/armored-personnel-carrier.glb
           download_audio() {
             local out="$1" url="$2" seek="$3" duration="$4" tmp="/tmp/$1-source"
             if curl -fL --retry 3 -A "Mozilla/5.0" "$url" -o "$tmp" && ffmpeg -hide_banner -loglevel error -y -ss "$seek" -i "$tmp" -t "$duration" -vn -ac 2 -ar 44100 -b:a 128k "app/src/main/assets/audio/$out"; then
