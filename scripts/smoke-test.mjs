@@ -1,4 +1,21 @@
 import { chromium } from 'playwright';
+import { createServer } from 'node:http';
+import { createReadStream, statSync } from 'node:fs';
+import { resolve, extname } from 'node:path';
+
+const root = process.cwd();
+const mime = { '.html':'text/html', '.js':'text/javascript', '.glb':'model/gltf-binary', '.mp3':'audio/mpeg', '.ogg':'audio/ogg', '.webm':'video/webm', '.ogv':'video/ogg' };
+const server = createServer((req,res)=>{
+  const pathname = decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
+  const file = resolve(root, '.' + pathname);
+  if (!file.startsWith(root)) { res.writeHead(403); res.end(); return; }
+  try {
+    const st = statSync(file);
+    res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Content-Length': st.size, 'Access-Control-Allow-Origin':'*' });
+    if (req.method === 'HEAD') res.end(); else createReadStream(file).pipe(res);
+  } catch { res.writeHead(404); res.end('not found'); }
+});
+await new Promise(resolveListen => server.listen(8765,'127.0.0.1',resolveListen));
 
 const browser = await chromium.launch({
   headless: true,
@@ -50,4 +67,5 @@ try {
   console.log(JSON.stringify({ result: 'PASS', stats, audio }, null, 2));
 } finally {
   await browser.close();
+  await new Promise(resolveClose => server.close(resolveClose));
 }
