@@ -54,9 +54,9 @@ function refreshShop(){
 const targets=[],tracers=[],explosions=[];
 const templates={};
 const loader=new GLTFLoader();
-const modelPaths={fighter:'./models/modern-fighter-jet.glb',drone:'./models/military-surveillance-drone.glb',heli:'./models/attack-helicopter.glb',bomber:'./models/stealth-bomber-flying-wing.glb'};
+const modelPaths={fighter:'./models/modern-fighter-jet.glb',drone:'./models/military-surveillance-drone.glb',heli:'./models/attack-helicopter.glb',bomber:'./models/stealth-bomber-flying-wing.glb',carrier:'./models/aircraft-carrier.glb',barracks:'./models/military-barracks-building.glb',armyBase:'./models/army-base.glb'};
 for(const [key,path] of Object.entries(modelPaths)){
- loader.load(path,g=>{templates[key]=g.scene;},undefined,()=>{templates[key]=null;});
+ loader.load(path,g=>{templates[key]=g.scene;if(['carrier','barracks','armyBase'].includes(key))buildEnvironment(environmentIndex);},undefined,()=>{templates[key]=null;});
 }
 
 function box(parent,w,h,d,material,x=0,y=0,z=0){
@@ -144,11 +144,17 @@ function buildEnvironment(index){
  clearGroup(world);
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180,1,1),terrainMats[index]);ground.rotation.x=-Math.PI/2;ground.position.set(0,-.12,-30);ground.receiveShadow=true;world.add(ground);
  if(index===2){
-   for(let i=0;i<7;i++){const deck=box(world,9,.6,24,mat(0x454b4c,.85,.2),(i-3)*9,.05,-28);deck.position.y=-.08;}
-   box(world,5,1.2,22,mat(0x555d5c,.65,.35),0,.12,-28);
-   for(let i=-2;i<=2;i++)box(world,.07,.025,15,mats.yellow,i*.75,.36,-28);
+   if(templates.carrier){
+     const ship=templates.carrier.clone(true);ship.scale.setScalar(16);ship.position.set(0,.12,-27);ship.rotation.y=Math.PI;ship.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(ship);
+   }else{
+     for(let i=0;i<7;i++){const deck=box(world,9,.6,24,mat(0x454b4c,.85,.2),(i-3)*9,.05,-28);deck.position.y=-.08;}
+     box(world,5,1.2,22,mat(0x555d5c,.65,.35),0,.12,-28);
+     for(let i=-2;i<=2;i++)box(world,.07,.025,15,mats.yellow,i*.75,.36,-28);
+   }
  }else if(index===1){
-   for(let i=-3;i<=3;i++){
+   if(templates.barracks){
+     for(let i=-1;i<=1;i++){const b=templates.barracks.clone(true);b.scale.setScalar(8);b.position.set(i*13,0,-34);b.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(b);}
+   }else for(let i=-3;i<=3;i++){
      const hangar=box(world,5,3.4,5,mat(0x38434a,.82,.3),i*8,1.55,-33);
      box(world,5.1,.18,5.2,mats.dark,i*8,3.32,-33);
      box(world,2.4,2.1,.12,mat(0x121c21,.6,.25),i*8,.95,-30.4);
@@ -165,7 +171,9 @@ function buildEnvironment(index){
      const dune=new THREE.Mesh(new THREE.SphereGeometry(1,18,10),mat(i%2?0x9b8057:0xb19262,1,0));dune.scale.set(7,1.2,5);dune.position.set(i*8,-.2,-30-(i%3)*5);world.add(dune);
    }
  }else{
-   for(let i=-3;i<=3;i++){
+   if(index===0&&templates.armyBase){
+     const base=templates.armyBase.clone(true);base.scale.setScalar(7);base.position.set(0,0,-34);base.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(base);
+   }else for(let i=-3;i<=3;i++){
      box(world,5,2.8,4,mat(0x4a554e,.9,.1),i*8,1.25,-35);
      box(world,5.1,.18,4.2,mats.dark,i*8,2.72,-35);
    }
