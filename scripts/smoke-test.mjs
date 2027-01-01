@@ -70,6 +70,7 @@ try {
   if (!shopVisible) throw new Error('Upgrade shop did not open');
   await page.locator('#closeShop').click();
   await page.locator('#camera').click();
+  await page.locator('#track').click(); // Return to manual traverse after testing auto-track.
   const beforeDrag = await page.evaluate(() => window.__GAD_STATS().yaw);
   const canvas = page.locator('#scene');
   const bounds = await canvas.boundingBox();
