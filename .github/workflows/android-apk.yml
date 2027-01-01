@@ -34,6 +34,9 @@ jobs:
           fetch_model military-surveillance-drone https://mint.gg/free-3d-models/download/military-surveillance-drone.glb
           fetch_model attack-helicopter https://mint.gg/free-3d-models/download/attack-helicopter.glb
           fetch_model stealth-bomber-flying-wing https://mint.gg/free-3d-models/download/stealth-bomber-flying-wing.glb
+          fetch_model aircraft-carrier https://mint.gg/free-3d-models/download/aircraft-carrier.glb
+          fetch_model military-barracks-building https://mint.gg/free-3d-models/download/military-barracks-building.glb
+          fetch_model army-base https://mint.gg/free-3d-models/download/army-base.glb
           python - <<'PY'
           import re, urllib.request, pathlib, subprocess, tempfile, os
           from urllib.parse import urljoin
