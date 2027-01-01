@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#071014">
+<title>GLOBAL AIR DEFENSE</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071014;color:#dce9e4;font-family:Arial,Helvetica,sans-serif;touch-action:none}
+#scene{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;inset:0;pointer-events:none;text-shadow:0 1px 3px #000}
+.top{position:absolute;top:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start}
+.brand{font-size:13px;font-weight:800;letter-spacing:2px;color:#d8e5dc}.sub{font-size:9px;letter-spacing:1.5px;color:#8eb8aa;margin-top:4px}
+.readout{font:700 12px monospace;color:#c9f0df;text-align:right;line-height:1.6}
+.radar{position:absolute;right:14px;top:72px;width:118px;height:118px;border:1px solid #60b99b88;border-radius:50%;background:#05110fa8;overflow:hidden}
+.radar:before,.radar:after{content:"";position:absolute;background:#65b99a55}.radar:before{left:50%;top:0;bottom:0;width:1px}.radar:after{top:50%;left:0;right:0;height:1px}
+.ring{position:absolute;inset:25%;border:1px solid #65b99a44;border-radius:50%}
+.sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 82%,#70d7b322 95%,#70d7b399 100%);animation:sweep 3s linear infinite}
+@keyframes sweep{to{transform:rotate(360deg)}}
+.blip{position:absolute;width:5px;height:5px;border-radius:50%;background:#f6cf64;box-shadow:0 0 8px #f6cf64;left:65%;top:32%}
+.reticle{position:absolute;left:50%;top:43%;width:44px;height:44px;transform:translate(-50%,-50%);border:1px solid #a5e3d3aa;border-radius:50%}
+.reticle:before,.reticle:after{content:"";position:absolute;background:#a5e3d3aa}.reticle:before{width:64px;height:1px;left:-11px;top:21px}.reticle:after{height:64px;width:1px;top:-11px;left:21px}
+.bottom{position:absolute;left:12px;right:12px;bottom:10px;display:flex;align-items:end;justify-content:space-between;gap:8px;pointer-events:auto}
+.panel{background:#071014d9;border:1px solid #47796966;border-radius:5px;padding:7px 9px;backdrop-filter:blur(6px)}
+.selects{display:flex;gap:5px;flex-wrap:wrap;max-width:58%}
+select,button{background:#15231f;color:#dce9e4;border:1px solid #527d6e;border-radius:4px;padding:8px 9px;font-size:10px;font-weight:700;letter-spacing:.5px}
+button.active{background:#8c3027;border-color:#d56b59}button.track{background:#194638}
+.actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+#toast{position:absolute;left:50%;top:60%;transform:translateX(-50%);font:800 13px monospace;color:#ffe29b;opacity:0;transition:opacity .15s}
+#loading{position:absolute;inset:0;display:grid;place-items:center;background:#071014;color:#c7e2d5;font:700 13px monospace;letter-spacing:2px;z-index:5}
+@media(max-height:420px){.radar{width:88px;height:88px;top:56px}.reticle{top:44%;width:34px;height:34px}.reticle:before{width:52px;left:-10px;top:16px}.reticle:after{height:52px;top:-10px;left:16px}select,button{padding:6px;font-size:9px}.bottom{bottom:6px}}
+</style>
+<script type="importmap">{"imports":{"three":"./js/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="loading">INITIALIZING AIR DEFENSE SYSTEMS…</div>
+<div class="hud">
+ <div class="top"><div><div class="brand">GLOBAL AIR DEFENSE</div><div class="sub">AIRSPACE COMMAND / SECTOR 04</div></div><div class="readout" id="readout">RADAR SEARCH<br>AMMO 450</div></div>
+ <div class="radar"><div class="ring"></div><div class="sweep"></div><div class="blip" id="blip"></div></div>
+ <div class="reticle"></div><div id="toast"></div>
+ <div class="bottom">
+  <div class="panel selects">
+   <select id="weapon"><option>C-RAM CENTURION</option><option>PHALANX CIWS</option><option>TYPE 1130</option><option>PANTSIR-S1</option><option>IRON DOME</option></select>
+   <select id="environment"><option>BATTLEFIELD</option><option>NIGHT BASE</option><option>OPEN SEA</option><option>MOUNTAIN</option><option>DESERT</option></select>
+   <select id="mode"><option>MISSION</option><option>FREE SIMULATION</option></select>
+  </div>
+  <div class="panel actions">
+   <button id="camera">CAMERA</button><button id="track" class="track">AUTO TRACK</button><button id="fire">FIRE OFF</button><button id="pause">PAUSE</button>
+  </div>
+ </div>
+</div>
+<script type="module" src="./js/main.js"></script>
+</body></html>
