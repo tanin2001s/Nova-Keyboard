@@ -74,7 +74,7 @@ const templates={};window.__GAD_MODELS=[];window.__GAD_MODEL_ERRORS=[];
 const loader=new GLTFLoader();
 const modelPaths={fighter:'./models/modern-fighter-jet.glb',drone:'./models/military-surveillance-drone.glb',heli:'./models/attack-helicopter.glb',bomber:'./models/stealth-bomber-flying-wing.glb',carrier:'./models/aircraft-carrier.glb',barracks:'./models/military-barracks-building.glb',armyBase:'./models/army-base.glb',utility4x4:'./models/military-utility-4x4.glb',apc:'./models/armored-personnel-carrier.glb'};
 for(const [key,path] of Object.entries(modelPaths)){
- loader.load(path,g=>{templates[key]=g.scene;window.__GAD_MODELS.push(key);if(['carrier','barracks','armyBase','utility4x4','apc'].includes(key))buildEnvironment(environmentIndex);},undefined,()=>{templates[key]=null;window.__GAD_MODEL_ERRORS.push(key);});
+ loader.load(path,g=>{templates[key]=g.scene;window.__GAD_MODELS.push(key);if(['carrier','barracks','armyBase','utility4x4','apc'].includes(key))buildEnvironment(environmentIndex);if(window.__GAD_MODELS.length===Object.keys(modelPaths).length&&window.GADBridge&&typeof window.GADBridge.onAssetsReady==='function')window.GADBridge.onAssetsReady(window.__GAD_MODELS.length);},undefined,()=>{templates[key]=null;window.__GAD_MODEL_ERRORS.push(key);});
 }
 
 function box(parent,w,h,d,material,x=0,y=0,z=0){
