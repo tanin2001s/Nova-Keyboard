@@ -70,6 +70,8 @@ jobs:
           PY
           test -s app/src/main/assets/js/three.module.js
           test -s app/src/main/assets/js/GLTFLoader.js
+      - name: Validate game JavaScript
+        run: node --check app/src/main/assets/js/main.js
       - name: Build Android APK
         run: gradle assembleDebug --stacktrace
       - name: Verify APK
