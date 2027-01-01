@@ -269,14 +269,14 @@ function setEnvironment(i){
 
 document.getElementById('weapon').addEventListener('change',e=>setWeapon(e.target.selectedIndex));
 document.getElementById('environment').addEventListener('change',e=>setEnvironment(e.target.selectedIndex));
-document.getElementById('mode').addEventListener('change',e=>{freeMode=e.target.selectedIndex===1;wave=1;waveSpawnsLeft=3;baseIntegrity=100;targets.forEach(removeTarget);spawnClock=.3;showToast(freeMode?'FREE SIMULATION':'MISSION MODE');});
+document.getElementById('mode').addEventListener('change',e=>{freeMode=e.target.selectedIndex===1;wave=1;waveSpawnsLeft=3;baseIntegrity=100;targets.forEach(removeTarget);targets.length=0;spawnClock=.3;showToast(freeMode?'FREE SIMULATION':'MISSION MODE');});
 document.getElementById('track').addEventListener('click',e=>{tracking=!tracking;e.currentTarget.classList.toggle('active',tracking);e.currentTarget.textContent=tracking?'TRACKING':'AUTO TRACK';});
 document.getElementById('fire').addEventListener('click',e=>{firing=!firing;e.currentTarget.classList.toggle('active',firing);e.currentTarget.textContent=firing?(weaponIndex===3?'DECOY READY':weaponIndex===4?'LAUNCHING':'FIRE ON'):(weaponIndex===3?'DEPLOY DECOY':weaponIndex===4?'LAUNCH':'FIRE OFF');if(firing&&weaponIndex<3){gunAudio.currentTime=0;gunAudio.play().catch(()=>{});}else{gunAudio.pause();gunAudio.currentTime=0;}});
 document.getElementById('pause').addEventListener('click',e=>{paused=!paused;e.currentTarget.textContent=paused?'RESUME':'PAUSE';if(paused)gunAudio.pause();else if(firing&&weaponIndex<3)gunAudio.play().catch(()=>{});showToast(paused?'SIMULATION PAUSED':'SIMULATION RESUMED');});
 document.getElementById('camera').addEventListener('click',e=>{cameraFar=!cameraFar;e.currentTarget.classList.toggle('active',cameraFar);showToast(cameraFar?'WIDE CAMERA':'GUN CAMERA');});
 document.getElementById('shop').addEventListener('click',()=>{refreshShop();document.getElementById('shopPanel').style.display='block';paused=true;document.getElementById('pause').textContent='RESUME';});
 document.getElementById('restart').addEventListener('click',()=>{
- targets.forEach(removeTarget);targets.length=0;kills=0;shots=0;wave=1;waveSpawnsLeft=3;baseIntegrity=100;ammo=Math.round([450,450,500,150,24][weaponIndex]*(1+ammoUpgrade*.12));spawnClock=.5;fireClock=0;paused=false;firing=false;gunAudio.pause();gunAudio.currentTime=0;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent='FIRE OFF';document.getElementById('pause').textContent='PAUSE';showToast('MISSION RESTARTED');updateHud();
+ targets.forEach(removeTarget);targets.length=0;kills=0;shots=0;wave=1;waveSpawnsLeft=3;baseIntegrity=100;ammo=Math.round([450,450,500,30,24][weaponIndex]*(1+ammoUpgrade*.12));spawnClock=.5;fireClock=0;paused=false;firing=false;gunAudio.pause();gunAudio.currentTime=0;document.getElementById('fire').classList.remove('active');document.getElementById('fire').textContent=weaponIndex===3?'DEPLOY DECOY':weaponIndex===4?'LAUNCH':'FIRE OFF';document.getElementById('pause').textContent='PAUSE';showToast('MISSION RESTARTED');updateHud();
 });
 document.getElementById('closeShop').addEventListener('click',()=>{document.getElementById('shopPanel').style.display='none';paused=false;document.getElementById('pause').textContent='PAUSE';});
 function buyUpgrade(key,cost,label){
