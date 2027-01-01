@@ -89,11 +89,14 @@ function buildWeapon(){
  // barrel assembly differs by system
  if(weaponIndex===3){
    // Outfit DLH / Siren-style naval offboard decoy canister rack
-   box(weaponPitch,1.65,.28,1.15,mats.dark,0,-.03,-.35);
-   for(let row=0;row<2;row++)for(let col=0;col<4;col++){
-     const x=(col-1.5)*.34,y=.18+row*.24;
-     cylinder(weaponPitch,.105,.105,1.05,mats.steel,x,y,-.78,Math.PI/2);
-     cylinder(weaponPitch,.12,.12,.10,mats.yellow,x,y,-1.32,Math.PI/2);
+   for(let side of [-1,1]){
+     box(weaponPitch,.72,.72,1.18,mats.dark,side*.52,.02,-.38);
+     box(weaponPitch,.65,.62,1.05,mats.armor,side*.52,.04,-.38);
+     for(let row=0;row<2;row++)for(let col=0;col<3;col++){
+       const x=side*.52+(col-1)*.19,y=.14+row*.26;
+       cylinder(weaponPitch,.105,.105,1.05,mats.steel,x,y,-.82,Math.PI/2);
+       cylinder(weaponPitch,.12,.12,.10,mats.yellow,x,y,-1.36,Math.PI/2);
+     }
    }
    const antenna=box(weaponPitch,.08,.85,.08,mats.edge,0,.68,.25);
    sphere(weaponPitch,.16,mats.glass,0,1.12,.25);
