@@ -145,7 +145,7 @@ function buildEnvironment(index){
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(180,180,1,1),terrainMats[index]);ground.rotation.x=-Math.PI/2;ground.position.set(0,-.12,-30);ground.receiveShadow=true;world.add(ground);
  if(index===2){
    if(templates.carrier){
-     const ship=templates.carrier.clone(true);ship.scale.setScalar(16);ship.position.set(0,.12,-27);ship.rotation.y=Math.PI;ship.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(ship);
+     const ship=templates.carrier.clone(true);ship.scale.set(80,35,100);ship.position.set(0,.12,-36);ship.rotation.y=Math.PI;ship.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});world.add(ship);
    }else{
      for(let i=0;i<7;i++){const deck=box(world,9,.6,24,mat(0x454b4c,.85,.2),(i-3)*9,.05,-28);deck.position.y=-.08;}
      box(world,5,1.2,22,mat(0x555d5c,.65,.35),0,.12,-28);
@@ -204,7 +204,7 @@ function addTarget(kind){
  const source=templates[kind];
  let obj=source?source.clone(true):targetFallback(kind);
  obj.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
- obj.scale.setScalar(kind==='missile'?.78:kind==='drone'?2.6:kind==='heli'?3.0:kind==='bomber'?4.2:3.5);
+ obj.scale.setScalar(kind==='missile'?.78:kind==='drone'?3.8:kind==='heli'?6.0:kind==='bomber'?8.0:6.5);
  obj.rotation.y=Math.PI;
  const side=Math.random()<.5?-1:1;
  const x=side*(21+Math.random()*5),z=-20-Math.random()*26,y=7+Math.random()*7;
