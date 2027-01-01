@@ -1,0 +1,1 @@
+Trigger full smoke test with Commons audio and all recorded sound categories.
