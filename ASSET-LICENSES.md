@@ -13,6 +13,8 @@ The Android build workflow downloads these model files from Mint's free 3D model
 - Aircraft Carrier: https://mint.gg/free-3d-models/aircraft-carrier
 - Military Barracks Building: https://mint.gg/free-3d-models/military-barracks-building
 - Army Base: https://mint.gg/free-3d-models/collection/military-bases-and-bunkers
+- Military Utility 4x4: https://mint.gg/free-3d-models/military-utility-4x4
+- Armored Personnel Carrier: https://mint.gg/free-3d-models/armored-personnel-carrier
 
 Mint states that its model library assets are dedicated to the public domain under CC0 1.0 Universal, including model textures, with no attribution requirement. The workflow validates each GLB binary header and the game uses built-in fallback meshes if an individual model download is unavailable.
 
