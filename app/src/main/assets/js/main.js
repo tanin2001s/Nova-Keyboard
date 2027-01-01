@@ -374,6 +374,6 @@ function animate(now){
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));});
 refreshShop();updateHud();
-window.__GAD_READY=true;if(window.GADBridge&&typeof window.GADBridge.onGameReady==='function')window.GADBridge.onGameReady();window.__GAD_STATS=()=>({webgl2:renderer.capabilities.isWebGL2,loadedModels:[...window.__GAD_MODELS],modelErrors:[...window.__GAD_MODEL_ERRORS],liveTargets:targets.filter(t=>t.alive).length,weaponIndex,environmentIndex});
+window.__GAD_READY=true;if(window.GADBridge&&typeof window.GADBridge.onGameReady==='function')window.GADBridge.onGameReady();window.__GAD_STATS=()=>({webgl2:renderer.capabilities.isWebGL2,loadedModels:[...window.__GAD_MODELS],modelErrors:[...window.__GAD_MODEL_ERRORS],liveTargets:targets.filter(t=>t.alive).length,weaponIndex,environmentIndex,yaw:weaponYaw.rotation.y,pitch:weaponPitch.rotation.x});
 document.getElementById('loading').style.display='none';
 requestAnimationFrame(animate);
