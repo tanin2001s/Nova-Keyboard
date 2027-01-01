@@ -96,6 +96,25 @@ function buildWeapon(){
  cylinder(weaponRoot,.68,.82,.18,mats.edge,0,.79,1.4);
  box(weaponRoot,2.0,.26,1.9,mats.armor,0,.93,1.4);
  box(weaponRoot,1.72,.14,1.55,mats.dark,0,1.13,1.36);
+ if(weaponIndex===0){
+   // Centurion-style mobile C-RAM carrier: heavy 8x8 chassis and forward cab.
+   box(weaponRoot,2.42,.42,4.35,mats.dark,0,.22,1.42);
+   box(weaponRoot,2.26,.16,3.95,mats.armor,0,.48,1.43);
+   box(weaponRoot,2.04,.78,1.18,mats.armor,0,.88,-.20);
+   box(weaponRoot,1.78,.48,.12,mats.glass,0,1.12,-.83);
+   box(weaponRoot,2.08,.13,.68,mats.edge,0,1.31,-.24);
+   for(const side of [-1,1])for(const z of [.10,1.08,2.05,2.98]){
+     const wheel=cylinder(weaponRoot,.40,.40,.24,mats.rubber,side*1.19,.43,z,0);
+     wheel.rotation.z=Math.PI/2;
+     cylinder(weaponRoot,.22,.22,.26,mats.steel,side*1.20,.43,z,0).rotation.z=Math.PI/2;
+     box(weaponRoot,.08,.40,.48,mats.dark,side*1.25,.44,z);
+   }
+   box(weaponRoot,.16,.18,3.75,mats.edge,0,.76,1.45);
+ }else if(weaponIndex===1){
+   // Phalanx shipboard pedestal and prominent radar radome.
+   cylinder(weaponRoot,.92,1.08,.34,mats.dark,0,.28,1.4);
+   cylinder(weaponRoot,.82,.92,.22,mats.edge,0,.53,1.4);
+ }
  // angular armored receiver and side plates
  box(weaponPitch,1.72,.62,1.2,mats.armor,0,.05,.10);
  box(weaponPitch,1.35,.18,.78,mats.edge,0,.40,.25);
@@ -103,6 +122,14 @@ function buildWeapon(){
  box(weaponPitch,.24,.55,.95,mats.dark,.78,.04,-.20);
  // optical / radar sensor pod
  const sensor=sphere(weaponPitch,.27,mats.glass,0,.53,.30);sensor.scale.set(1.3,.72,.8);
+ if(weaponIndex===1){
+   const radome=sphere(weaponPitch,.56,mats.armor,0,.94,.22);radome.scale.set(1.0,.78,.92);
+   sphere(weaponPitch,.16,mats.glass,0,1.13,-.12);
+   cylinder(weaponPitch,.58,.58,.12,mats.dark,0,.55,.22);
+ }else if(weaponIndex===0){
+   box(weaponPitch,.38,.25,.62,mats.dark,0,.53,.35);
+   sphere(weaponPitch,.18,mats.glass,0,.72,.36);
+ }
  cylinder(weaponPitch,.19,.24,.24,mats.dark,0,.79,.28);
  // barrel assembly differs by system
  if(weaponIndex===3){
