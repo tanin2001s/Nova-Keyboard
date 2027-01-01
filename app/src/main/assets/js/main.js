@@ -9,12 +9,12 @@ const rocketAudio=new Audio('./audio/rocket-launch.mp3');rocketAudio.volume=.48;
 function playOneShot(base){const a=base.cloneNode();a.volume=base.volume;a.play().catch(()=>{});}
 
 const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
-renderer.shadowMap.enabled=true;
+renderer.shadowMap.enabled=false;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 
 const scene=new THREE.Scene();
@@ -68,7 +68,7 @@ function cylinder(parent,rt,rb,len,material,x=0,y=0,z=0,rotX=0){
 function sphere(parent,r,material,x=0,y=0,z=0){
  const m=new THREE.Mesh(new THREE.SphereGeometry(r,18,12),material);m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;
 }
-function clearGroup(group){while(group.children.length){const o=group.children.pop();if(o.geometry)o.geometry.dispose();}}
+function clearGroup(group){while(group.children.length)group.remove(group.children[0]);}
 function showToast(text){const el=document.getElementById('toast');el.textContent=text;el.style.opacity='1';toastClock=1.35;}
 
 function buildWeapon(){
@@ -255,7 +255,7 @@ function fireOnce(){
 function updateHud(){
  const count=targets.filter(t=>t.alive).length;
  document.getElementById('readout').innerHTML='WAVE '+wave+'<br>TRACKS '+count+' &nbsp; KILLS '+kills+'<br>AMMO '+ammo+' &nbsp; BASE '+baseIntegrity+'%';
- const b=document.getElementById('blip');b.style.left=(36+Math.random()*28)+'%';b.style.top=(28+Math.random()*35)+'%';
+ const b=document.getElementById('blip');const t=targets.find(x=>x.alive);if(t){b.style.opacity='1';b.style.left=(50+THREE.MathUtils.clamp(t.x/30*40,-40,40))+'%';b.style.top=(50+THREE.MathUtils.clamp(-t.z/70*40,-40,40))+'%';}else b.style.opacity='.22';
 }
 
 const weaponNames=['C-RAM CENTURION','PHALANX CIWS','TYPE 1130','SIREN / NAVAL DECOY','IRON DOME'];
@@ -326,7 +326,7 @@ function animate(now){
  renderer.render(scene,camera);
  if(Math.floor(now/250)!==Math.floor((now-dt*1000)/250))updateHud();
 }
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));});
+window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));});
 refreshShop();updateHud();
 document.getElementById('loading').style.display='none';
 requestAnimationFrame(animate);
