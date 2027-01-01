@@ -57,7 +57,7 @@ jobs:
               for raw in re.findall(r"""<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",data,re.S|re.I):
                 try: found.extend(urls(json.loads(raw)))
                 except Exception: pass
-              found += re.findall(r"https://cdn\.pixabay\.com/download/audio/[^" ]+",data)
+              found += re.findall(r"""https://cdn\\.pixabay\\.com/download/audio/[^" ]+""",data)
               if not found: raise RuntimeError("Pixabay audio contentUrl not found")
               audio_url=found[0].replace("&amp;","&")
               req=urllib.request.Request(audio_url,headers={"User-Agent":"Mozilla/5.0"})
