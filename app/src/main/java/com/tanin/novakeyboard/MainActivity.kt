@@ -21,6 +21,11 @@ class GameBridge {
     fun onGameReady() {
         Log.i("GAD_WEB", "GAME_READY")
     }
+
+    @JavascriptInterface
+    fun onAssetsReady(count: Int) {
+        Log.i("GAD_WEB", "ASSETS_READY_${count}")
+    }
 }
 
 class MainActivity : Activity() {
