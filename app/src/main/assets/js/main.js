@@ -32,9 +32,22 @@ const hemi=new THREE.HemisphereLight(0xc8d9e2,0x353d32,1.55);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffe4c4,2.3);sun.position.set(-15,24,8);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;scene.add(sun);
 const fill=new THREE.DirectionalLight(0x8ba7c1,.65);fill.position.set(15,9,-20);scene.add(fill);
 
+function makeArmorTexture(){
+ const c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');
+ ctx.fillStyle='#465044';ctx.fillRect(0,0,256,256);
+ const palette=['#303a31','#59634d','#6a7055','#3c473b','#73745c','#252e29'];
+ for(let i=0;i<420;i++){
+   ctx.fillStyle=palette[Math.floor(Math.random()*palette.length)];
+   const x=Math.random()*256,y=Math.random()*256,w=4+Math.random()*28,h=3+Math.random()*20;
+   ctx.save();ctx.translate(x,y);ctx.rotate((Math.random()-.5)*.8);ctx.fillRect(0,0,w,h);ctx.restore();
+ }
+ for(let i=0;i<1100;i++){ctx.fillStyle=Math.random()>.5?'#1d261f55':'#a3a58a44';ctx.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*2,1);}
+ const tex=new THREE.CanvasTexture(c);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(1.4,1.4);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+}
 const mat=(color,roughness=.72,metalness=.12)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const armorTexture=makeArmorTexture();
 const mats={
- armor:mat(0x4a554d,.68,.48),dark:mat(0x202b2a,.5,.65),edge:mat(0x7b8578,.38,.65),
+ armor:new THREE.MeshStandardMaterial({map:armorTexture,roughness:.88,metalness:.22}),dark:mat(0x202b2a,.5,.65),edge:mat(0x7b8578,.38,.65),
  glass: new THREE.MeshStandardMaterial({color:0x182f39,metalness:.6,roughness:.18}),
  rubber:mat(0x111615,.94,.02),sand:mat(0x8b7654,1,0),green:mat(0x384536,1,0),
  steel:mat(0x747d80,.42,.72),yellow:mat(0xc29a3c,.72,.18)
