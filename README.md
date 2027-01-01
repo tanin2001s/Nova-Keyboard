@@ -8,3 +8,6 @@ Native Android OpenGL ES 2.0 air-defence simulation prototype. This branch is in
 - Landscape Android build. Uses the standalone `global-air-defense` branch.
 
 The current branch is an early native gameplay prototype, not a photorealistic recreation of the reference game. All final 3D models, licensed recorded audio, target behavior, lighting and on-device testing must be validated before calling it a final release.
+
+
+Build fix: renderer uses float-safe transforms and direct-left drag direction.
