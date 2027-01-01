@@ -18,8 +18,9 @@ The workflow extracts audio preview URLs from SoundSpool pages for these Freesou
 - "MiniGun Shooting (Awesome Sound)" by Steelskull — CC0 / Public Domain: https://soundspool.com/sounds/minigun-shooting-awesome-sound
 - "Explosion / Gun" by SamsterBirdies — CC0 / Public Domain: https://soundspool.com/sounds/explosion-gun
 - "air show flyby 2007-08-18" by xyzr_kx — CC0 / Public Domain: https://soundspool.com/sounds/air-show-flyby-2007-08-18
+- "Far Away Rocket Launch" by qubodup — CC0 / Public Domain: https://soundspool.com/sounds/far-away-rocket-launch
 
-The game uses the minigun recording for firing, the explosion recording for destroyed targets, and the aircraft flyby recording for air traffic. Source pages identify the sounds as CC0; no attribution is required, but the source links are retained here.
+The game uses the minigun recording for firing, the explosion recording for destroyed targets, and the aircraft flyby recording for air traffic, and the rocket-launch recording for Iron Dome launches. Source pages identify the sounds as CC0; no attribution is required, but the source links are retained here.
 
 ## Scope note
 The weapon/turret models are procedural game models, not manufacturer-grade replicas. Audio and visual balance still need device QA.
