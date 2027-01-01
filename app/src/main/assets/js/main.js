@@ -52,11 +52,11 @@ function refreshShop(){
  document.getElementById('buyRate').textContent='BUY · '+(300+rateUpgrade*200);
 }
 const targets=[],tracers=[],explosions=[],decoyEffects=[];
-const templates={};
+const templates={};window.__GAD_MODELS=[];window.__GAD_MODEL_ERRORS=[];
 const loader=new GLTFLoader();
 const modelPaths={fighter:'./models/modern-fighter-jet.glb',drone:'./models/military-surveillance-drone.glb',heli:'./models/attack-helicopter.glb',bomber:'./models/stealth-bomber-flying-wing.glb',carrier:'./models/aircraft-carrier.glb',barracks:'./models/military-barracks-building.glb',armyBase:'./models/army-base.glb'};
 for(const [key,path] of Object.entries(modelPaths)){
- loader.load(path,g=>{templates[key]=g.scene;if(['carrier','barracks','armyBase'].includes(key))buildEnvironment(environmentIndex);},undefined,()=>{templates[key]=null;});
+ loader.load(path,g=>{templates[key]=g.scene;window.__GAD_MODELS.push(key);if(['carrier','barracks','armyBase'].includes(key))buildEnvironment(environmentIndex);},undefined,()=>{templates[key]=null;window.__GAD_MODEL_ERRORS.push(key);});
 }
 
 function box(parent,w,h,d,material,x=0,y=0,z=0){
@@ -350,5 +350,6 @@ function animate(now){
 }
 window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25));});
 refreshShop();updateHud();
+window.__GAD_READY=true;window.__GAD_STATS=()=>({webgl2:renderer.capabilities.isWebGL2,loadedModels:[...window.__GAD_MODELS],modelErrors:[...window.__GAD_MODEL_ERRORS],liveTargets:targets.filter(t=>t.alive).length,weaponIndex,environmentIndex});
 document.getElementById('loading').style.display='none';
 requestAnimationFrame(animate);
